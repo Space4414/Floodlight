@@ -40,5 +40,8 @@ jobs:
       - name: Import project and verify resources
         run: godot --headless --path . --editor --import
 
+      - name: Run match scene smoke test
+        run: godot --headless --path . --script res://tests/smoke_test.gd
+
       - name: Launch main scene headlessly
         run: godot --headless --path . --quit-after 5
