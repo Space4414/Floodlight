@@ -17,6 +17,7 @@ func _run_smoke_test() -> void:
 	var home_team := match_scene.get_node_or_null("HomeTeam")
 	var away_team := match_scene.get_node_or_null("AwayTeam")
 	var match_ball := match_scene.get_node_or_null("MatchBall")
+	var controlled_player := match_scene.get_node_or_null("HomeTeam/Player_10")
 	var broadcast_camera := match_scene.get_node_or_null("BroadcastCamera")
 
 	if home_team == null or home_team.get_child_count() != 11:
@@ -25,6 +26,9 @@ func _run_smoke_test() -> void:
 	if away_team == null or away_team.get_child_count() != 11:
 		_fail("Away team must contain exactly 11 player placeholders.")
 		return
+	if not (controlled_player is CharacterBody3D):
+		_fail("Home team players must use controllable physics bodies.")
+		return
 	if not (match_ball is RigidBody3D):
 		_fail("A physics-driven match ball is missing.")
 		return
@@ -32,7 +36,11 @@ func _run_smoke_test() -> void:
 		_fail("The broadcast camera is missing.")
 		return
 
-	print("PASS: main scene loaded with 11 players per team, a physics ball, and a broadcast camera.")
+	if controlled_player.get_script() == null:
+		_fail("Match player controller script is missing.")
+		return
+
+	print("PASS: playable match scene loaded with 22 player bodies, a physics ball, and a broadcast camera.")
 	quit(0)
 
 
