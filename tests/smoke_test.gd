@@ -70,6 +70,19 @@ func _run_smoke_test() -> void:
 		_fail("A directional pass must select the teammate in the aimed direction.")
 		return
 
+	# With no stick input, the selected nearest player should automatically contest a loose ball.
+	match_scene.selected_player.global_position = Vector3(8.0, 0.0, 8.0)
+	match_scene.home_players[8].global_position = Vector3(30.0, 0.0, 30.0)
+	match_scene.home_players[10].global_position = Vector3(20.0, 0.0, 20.0)
+	match_ball_body.global_position = Vector3(10.0, 0.0, 10.0)
+	match_scene.possession_known = false
+	match_scene.joystick_input = Vector2.ZERO
+	match_scene._update_player_control()
+	var expected_chase := (match_ball_body.global_position - match_scene.selected_player.global_position).normalized()
+	if match_scene.selected_player.move_direction.dot(expected_chase) < 0.5:
+		_fail("The controlled player must automatically chase a loose ball without joystick input.")
+		return
+
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
 			[Vector3(-20, 0.2, -54), true, "CORNER", false], [Vector3(-20, 0.2, -54), false, "GOAL KICK", true],
