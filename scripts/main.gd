@@ -82,7 +82,7 @@ func _create_pitch_markings() -> void:
 			Vector3(center_circle_radius * cos(midpoint_angle), 0.014, center_circle_radius * sin(midpoint_angle)),
 			white
 		)
-		segment.rotation.y = -midpoint_angle
+		segment.rotation.y = -midpoint_angle - PI / 2.0
 
 
 func _create_goals() -> void:
