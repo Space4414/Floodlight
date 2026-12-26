@@ -23,6 +23,7 @@ var pass_requested := false
 var shoot_requested := false
 var switch_requested := false
 var tackle_requested := false
+var sprint_held := false
 var ai_shot_cooldown := 0.0
 var home_possession := false
 var possession_known := false
@@ -73,6 +74,7 @@ func _create_input_actions() -> void:
 	_add_key_action("pass_ball", KEY_J)
 	_add_key_action("shoot_ball", KEY_K)
 	_add_key_action("switch_player", KEY_TAB)
+	_add_key_action("sprint", KEY_SHIFT)
 
 
 func _add_key_action(action_name: String, key: Key) -> void:
@@ -288,6 +290,7 @@ func _create_touch_controls() -> void:
 	touch_controls.switch_pressed.connect(_on_switch_requested)
 	touch_controls.tackle_pressed.connect(_on_tackle_requested)
 	touch_controls.press_changed.connect(_on_press_changed)
+	touch_controls.sprint_changed.connect(_on_sprint_changed)
 	touch_controls.reset_pressed.connect(_on_reset_requested)
 
 
@@ -327,6 +330,10 @@ func _on_press_changed(held: bool) -> void:
 	press_held = held
 
 
+func _on_sprint_changed(held: bool) -> void:
+	sprint_held = held
+
+
 func _on_reset_requested() -> void:
 	_reset_match()
 
@@ -352,6 +359,7 @@ func _update_player_control() -> void:
 	player_direction += _get_player_separation(selected_player) * 2.2
 	player_direction = _constrain_player_direction(selected_player, player_direction)
 	selected_player.move_direction = player_direction
+	selected_player.sprinting = (sprint_held or Input.is_action_pressed("sprint")) and player_direction.length_squared() > 0.01
 	if Input.is_action_just_pressed("switch_player") or switch_requested:
 		_switch_player()
 		switch_requested = false
@@ -659,6 +667,7 @@ func _select_player(index: int) -> void:
 		return
 	if selected_player != null:
 		selected_player.is_user_controlled = false
+		selected_player.sprinting = false
 		var old_visual := selected_player.get_node_or_null("Visual") as MeshInstance3D
 		if old_visual:
 			old_visual.scale = Vector3.ONE
