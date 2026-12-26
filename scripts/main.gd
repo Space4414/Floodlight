@@ -371,17 +371,18 @@ func _update_team_ai(delta: float) -> void:
 	var closest_away := _closest_outfield_player(away_players)
 	var closest_home := _closest_outfield_player(home_players)
 	var owner := _closest_player_to_ball()
+	var owner_has_control := false
 	auto_switch_cooldown = maxf(0.0, auto_switch_cooldown - delta)
 	auto_tackle_cooldown = maxf(0.0, auto_tackle_cooldown - delta)
 	if owner != null:
 		var owner_distance := owner.global_position.distance_to(ball.global_position)
-		var owner_has_control := owner_distance < 1.65 and ball.linear_velocity.length() < 4.2
+		owner_has_control = owner_distance < 1.65 and ball.linear_velocity.length() < 4.2
 		if owner_has_control:
 			if not possession_known or owner.is_home_team == home_possession or (owner_distance < 0.82 and ball.linear_velocity.length() < 2.2):
 				home_possession = owner.is_home_team
 				possession_known = true
 				possession_hold_timer = 1.0
-	if possession_known and (owner == null or owner.global_position.distance_to(ball.global_position) > 2.2):
+	if possession_known and not owner_has_control:
 		possession_hold_timer = maxf(0.0, possession_hold_timer - delta)
 		if possession_hold_timer <= 0.0:
 			possession_known = false
