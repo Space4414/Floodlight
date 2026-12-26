@@ -165,7 +165,7 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 	add_child(team)
 	for index in range(positions.size()):
 		var player := MatchPlayer.new()
-		player.name = "Player_%02d" % [match_score.x, match_score.y, index + 1]
+		player.name = "Player_%02d" % (index + 1)
 		player.position = Vector3(positions[index].x, 0.0, positions[index].y)
 		player.is_home_team = is_home
 		player.is_goalkeeper = index == 0
