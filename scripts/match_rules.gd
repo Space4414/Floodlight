@@ -143,21 +143,24 @@ func _update_team_ai(delta: float) -> void:
 	super(delta)
 	if restart_kind != "" or selected_player == null:
 		return
-	if possession_known and home_possession:
-		var owner := _closest_player_to_ball()
+	var nearest_all := _closest_player_to_ball()
+	var nearest_all_distance := nearest_all.global_position.distance_to(ball.global_position) if nearest_all != null else INF
+	var ball_is_loose := nearest_all_distance > 1.5 or (ball.linear_velocity.length() > 6.0 and nearest_all_distance > 1.0)
+	if ball_is_loose:
+		var nearest_home := _closest_outfield_player(home_players)
+		if nearest_home != null and nearest_home != selected_player and auto_switch_cooldown <= 0.0:
+			var candidate_distance := nearest_home.global_position.distance_to(ball.global_position)
+			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
+			if selected_distance > candidate_distance + 3.0:
+				_select_player(home_players.find(nearest_home))
+				auto_switch_cooldown = 0.7
+	elif possession_known and home_possession:
+		var owner := nearest_all
 		if owner != null and owner.is_home_team and not owner.is_goalkeeper:
 			var owner_distance := owner.global_position.distance_to(ball.global_position)
 			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
 			if owner != selected_player and owner_distance < 1.45 and selected_distance > owner_distance + 2.2 and auto_switch_cooldown <= 0.0:
 				_select_player(home_players.find(owner))
-				auto_switch_cooldown = 0.7
-	elif not possession_known:
-		var nearest_home := _closest_outfield_player(home_players)
-		if nearest_home != null and nearest_home != selected_player and auto_switch_cooldown <= 0.0:
-			var candidate_distance := nearest_home.global_position.distance_to(ball.global_position)
-			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
-			if selected_distance > candidate_distance + 3.5:
-				_select_player(home_players.find(nearest_home))
 				auto_switch_cooldown = 0.7
 
 
@@ -178,13 +181,13 @@ func _update_player_control() -> void:
 		selected_player.move_direction = _constrain_player_direction(selected_player, approach.normalized() + _get_player_separation(selected_player) * 1.5)
 		_try_assisted_tackle()
 		_try_assisted_tackle()
-	elif not has_manual_direction and not possession_known:
+	elif not has_manual_direction:
 		var nearest_home := _closest_outfield_player(home_players)
 		var nearest_all := _closest_player_to_ball()
 		var selected_distance := selected_player.global_position.distance_to(ball.global_position)
 		var nearest_home_distance := nearest_home.global_position.distance_to(ball.global_position) if nearest_home != null else INF
 		var nearest_all_distance := nearest_all.global_position.distance_to(ball.global_position) if nearest_all != null else INF
-		var ball_is_loose := nearest_all_distance > 1.35 or ball.linear_velocity.length() > 5.0
+		var ball_is_loose := nearest_all_distance > 1.5 or (ball.linear_velocity.length() > 6.0 and nearest_all_distance > 1.0)
 		if ball_is_loose and nearest_home == selected_player and selected_distance <= nearest_home_distance + 0.2:
 			var intercept := ball.global_position + ball.linear_velocity * 0.22
 			var chase := intercept - selected_player.global_position
@@ -265,7 +268,7 @@ func _shoot_ball() -> void:
 func _start_tackle_assist() -> void:
 	if selected_player == null:
 		return
-	var target := _closest_opponent_to_selected()
+	var target := _closest_opponent_to_ball()
 	if target == null:
 		return
 	tackle_assist_target = target
