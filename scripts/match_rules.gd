@@ -180,7 +180,6 @@ func _update_player_control() -> void:
 		approach.y = 0.0
 		selected_player.move_direction = _constrain_player_direction(selected_player, approach.normalized() + _get_player_separation(selected_player) * 1.5)
 		_try_assisted_tackle()
-		_try_assisted_tackle()
 	elif not has_manual_direction:
 		var nearest_home := _closest_outfield_player(home_players)
 		var nearest_all := _closest_player_to_ball()
@@ -255,8 +254,8 @@ func _shoot_ball() -> void:
 	var keeper_x := away_players[0].global_position.x if selected_player.is_home_team else home_players[0].global_position.x
 	var keeper_avoid_x := -2.1 if keeper_x >= 0.0 else 2.1
 	var aimed_x := ball.global_position.x
-	if aim.z > 0.12:
-		aimed_x += (aim.x / aim.z) * remaining
+	if absf(aim.x) > 0.08:
+		aimed_x += (aim.x / maxf(absf(aim.z), 0.65)) * remaining
 	var target_x := lerpf(keeper_avoid_x, clampf(aimed_x, -3.0, 3.0), 0.72 if has_direction else 0.28)
 	var attack_sign := 1.0 if selected_player.is_home_team else -1.0
 	var target := Vector3(target_x, 0.85, attack_sign * (FIELD_HALF_LENGTH + 1.0))
