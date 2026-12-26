@@ -56,6 +56,23 @@ func _run_smoke_test() -> void:
 		_fail("Match player controller script is missing.")
 		return
 
+	# Each case: ball position, last touch by home, expected restart, home takes it.
+	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
+			[Vector3(-20, 0.2, -54), true, "CORNER", false], [Vector3(-20, 0.2, -54), false, "GOAL KICK", true],
+			[Vector3(35, 0.2, 0), false, "KICK-IN", true]]:
+		match_ball_body.global_position = case[0]
+		match_scene.last_touch_home = case[1]
+		match_scene._update_goal_detection()
+		if match_scene.restart_kind != case[2] or match_scene.restart_home != case[3]:
+			_fail("Wrong restart for %s: %s" % [case, match_scene.restart_kind])
+			return
+		match_scene._take_restart(false)
+		for i in 90:
+			await physics_frame
+		if match_ball_body.global_position.y < -0.5:
+			_fail("Ball fell out of the map after %s" % case[2])
+			return
+
 	print("PASS: playable match scene loaded with 22 player bodies, a physics ball, a broadcast camera, and ball-only containment barriers, plus landscape orientation.")
 	quit(0)
 
