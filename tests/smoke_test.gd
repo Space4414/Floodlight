@@ -78,7 +78,7 @@ func _run_smoke_test() -> void:
 	match_scene.possession_known = false
 	match_scene.joystick_input = Vector2.ZERO
 	match_scene._update_player_control()
-	var expected_chase := (match_ball_body.global_position - match_scene.selected_player.global_position).normalized()
+	var expected_chase: Vector3 = (match_ball_body.global_position - match_scene.selected_player.global_position).normalized()
 	if match_scene.selected_player.move_direction.dot(expected_chase) < 0.5:
 		_fail("The controlled player must automatically chase a loose ball without joystick input.")
 		return
