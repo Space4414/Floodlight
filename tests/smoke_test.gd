@@ -55,7 +55,7 @@ func _run_smoke_test() -> void:
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
-	if not controlled_player.get("sprinting") is bool or controlled_player.get("stamina") == null:
+	if typeof(controlled_player.get("sprinting")) != TYPE_BOOL or controlled_player.get("stamina") == null:
 		_fail("Player sprint and stamina controls are missing.")
 		return
 
@@ -85,6 +85,25 @@ func _run_smoke_test() -> void:
 	if match_scene.selected_player.move_direction.dot(expected_chase) < 0.5:
 		_fail("The controlled player must automatically chase a loose ball without joystick input.")
 		return
+
+	# Defensive auto-switch should choose the better goal-side interceptor.
+	match_scene.selected_player.global_position = Vector3(25.0, 0.0, 15.0)
+	match_scene.home_players[8].global_position = Vector3(2.0, 0.0, -3.0)
+	match_ball_body.global_position = Vector3(0.0, 0.0, 2.0)
+	match_ball_body.linear_velocity = Vector3(0.0, 0.0, 0.0)
+	match_scene._auto_switch_to_defender()
+	if match_scene.selected_player != match_scene.home_players[8]:
+		_fail("Automatic defensive switching must select the best goal-side interceptor.")
+		return
+
+	# Sprint must consume stamina while the player is moving.
+	match_scene.selected_player.move_direction = Vector3(0.0, 0.0, 1.0)
+	match_scene.selected_player.sprinting = true
+	await physics_frame
+	if match_scene.selected_player.stamina >= 100.0:
+		_fail("Sprint must activate and consume stamina while moving.")
+		return
+	match_scene.selected_player.sprinting = false
 
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
