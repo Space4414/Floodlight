@@ -22,7 +22,6 @@ var joystick_input := Vector2.ZERO
 var pass_requested := false
 var shoot_requested := false
 var switch_requested := false
-var press_requested := false
 var tackle_requested := false
 var ai_shot_cooldown := 0.0
 var home_possession := false
@@ -287,7 +286,6 @@ func _create_touch_controls() -> void:
 	touch_controls.pass_pressed.connect(_on_pass_requested)
 	touch_controls.shoot_pressed.connect(_on_shoot_requested)
 	touch_controls.switch_pressed.connect(_on_switch_requested)
-	touch_controls.press_pressed.connect(_on_press_requested)
 	touch_controls.tackle_pressed.connect(_on_tackle_requested)
 	touch_controls.press_changed.connect(_on_press_changed)
 	touch_controls.reset_pressed.connect(_on_reset_requested)
@@ -319,10 +317,6 @@ func _on_shoot_requested() -> void:
 
 func _on_switch_requested() -> void:
 	switch_requested = true
-
-
-func _on_press_requested() -> void:
-	press_requested = true
 
 
 func _on_tackle_requested() -> void:
@@ -611,10 +605,6 @@ func _update_ball_interaction(delta: float) -> void:
 		shoot_requested = false
 		if distance_to_ball < 2.8:
 			_shoot_ball()
-	if press_requested:
-		press_requested = false
-		if distance_to_ball < 3.0:
-			ball.apply_central_impulse((ball.global_position - selected_player.global_position).normalized() * 3.0)
 	if tackle_requested:
 		tackle_requested = false
 		var opponent := _closest_opponent_to_selected()
