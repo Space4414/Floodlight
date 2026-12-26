@@ -4,7 +4,12 @@ class_name MatchPlayer
 @export var move_speed: float = 6.2
 @export var acceleration: float = 18.0
 @export var turn_speed: float = 10.0
+@export var sprint_multiplier: float = 1.55
+@export var sprint_drain_per_second: float = 24.0
+@export var stamina_recovery_per_second: float = 17.0
 
+var stamina: float = 100.0
+var sprinting: bool = false
 var is_home_team: bool = true
 var is_goalkeeper: bool = false
 var is_user_controlled: bool = false
@@ -19,8 +24,14 @@ func _physics_process(delta: float) -> void:
 	if desired.length_squared() > 1.0:
 		desired = desired.normalized()
 
-	var target_velocity := desired * move_speed
-	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
+	var can_sprint := sprinting and desired.length_squared() > 0.01 and stamina > 0.0
+	var effective_speed := move_speed * (sprint_multiplier if can_sprint else 1.0)
+	if can_sprint:
+		stamina = maxf(0.0, stamina - sprint_drain_per_second * delta)
+	else:
+		stamina = minf(100.0, stamina + stamina_recovery_per_second * delta)
+	var target_velocity := desired * effective_speed
+	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * (1.25 if can_sprint else 1.0) * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
