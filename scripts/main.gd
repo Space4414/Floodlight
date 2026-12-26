@@ -136,6 +136,8 @@ func _add_boundary_wall(wall_name: String, wall_position: Vector3, wall_size: Ve
 	var wall := StaticBody3D.new()
 	wall.name = wall_name
 	wall.position = wall_position
+	wall.collision_layer = 2
+	wall.collision_mask = 0
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = wall_size
@@ -236,6 +238,7 @@ func _create_ball() -> void:
 	ball.linear_damp = 0.12
 	ball.angular_damp = 0.08
 	ball.continuous_cd = true
+	ball.collision_mask = 3
 	var ball_physics := PhysicsMaterial.new()
 	ball_physics.friction = 0.38
 	ball_physics.bounce = 0.24
@@ -344,12 +347,15 @@ func _update_player_control() -> void:
 	if press_held and possession_known and not home_possession:
 		var carrier := _closest_opponent_to_ball()
 		if carrier != null:
-			var press_direction := carrier.global_position - selected_player.global_position
+			var ball_side := (ball.global_position - carrier.global_position).normalized()
+			var press_target := carrier.global_position + ball_side * 0.95
+			var press_direction := press_target - selected_player.global_position
 			press_direction.y = 0.0
-			player_direction = press_direction.normalized() if press_direction.length() > 0.9 else Vector3.ZERO
-			if selected_player.global_position.distance_to(carrier.global_position) < 1.35 and auto_tackle_cooldown <= 0.0:
+			player_direction = press_direction.normalized() if press_direction.length() > 0.65 else Vector3.ZERO
+			if selected_player.global_position.distance_to(ball.global_position) < 1.45 and auto_tackle_cooldown <= 0.0:
 				_attempt_press_tackle(carrier)
 				auto_tackle_cooldown = 0.65
+	player_direction += _get_player_separation(selected_player) * 2.2
 	player_direction = _constrain_player_direction(selected_player, player_direction)
 	selected_player.move_direction = player_direction
 	if Input.is_action_just_pressed("switch_player") or switch_requested:
@@ -367,11 +373,15 @@ func _update_team_ai(delta: float) -> void:
 	var owner := _closest_player_to_ball()
 	auto_switch_cooldown = maxf(0.0, auto_switch_cooldown - delta)
 	auto_tackle_cooldown = maxf(0.0, auto_tackle_cooldown - delta)
-	if owner != null and owner.global_position.distance_to(ball.global_position) < 2.15:
-		home_possession = owner.is_home_team
-		possession_known = true
-		possession_hold_timer = 0.85
-	else:
+	if owner != null:
+		var owner_distance := owner.global_position.distance_to(ball.global_position)
+		var owner_has_control := owner_distance < 1.65 and ball.linear_velocity.length() < 4.2
+		if owner_has_control:
+			if not possession_known or owner.is_home_team == home_possession or (owner_distance < 0.82 and ball.linear_velocity.length() < 2.2):
+				home_possession = owner.is_home_team
+				possession_known = true
+				possession_hold_timer = 1.0
+	if possession_known and (owner == null or owner.global_position.distance_to(ball.global_position) > 2.2):
 		possession_hold_timer = maxf(0.0, possession_hold_timer - delta)
 		if possession_hold_timer <= 0.0:
 			possession_known = false
@@ -482,8 +492,8 @@ func _attempt_press_tackle(carrier: MatchPlayer) -> void:
 	var to_ball := ball.global_position - selected_player.global_position
 	if to_ball.length() > 2.0:
 		return
-	var direction := to_ball.normalized()
-	ball.apply_central_impulse(direction * 3.2 + Vector3.UP * 0.08)
+	var direction := (selected_player.global_position - ball.global_position).normalized()
+	ball.apply_central_impulse(direction * 3.0 + Vector3.UP * 0.06)
 	carrier.move_direction = Vector3.ZERO
 
 
