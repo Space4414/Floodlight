@@ -14,24 +14,29 @@ A mobile-first 3D football game focused on believable football gameplay, respons
 
 ## Engine
 
-The project starts on **Godot 4.8 stable** using the **Compatibility renderer**. This is the intended baseline for older Android devices and OpenGL ES 3.0-class hardware. Device support and performance must still be verified with real builds and real phones.
+The project uses **Godot 4.8 stable** with the **Compatibility renderer**. This is the intended baseline for older Android devices and OpenGL ES 3.0-class hardware. Device support and performance still require real-device testing.
 
-## Current state
+## Current prototype
 
-The prototype now has a first playable single-player match foundation: a controllable home-team player, touch joystick, pass/shoot/switch buttons, keyboard fallback for desktop testing, physics-based ball nudges and kicks, basic away-team AI, and a camera that tracks the play. The match is still an early prototype: scoring, match rules, polished animations, full tactical AI, Android export testing, and LAN multiplayer are not implemented yet.
+The current build is an early single-player match prototype. It includes 22 player bodies, a physics-driven ball, a broadcast camera, a score HUD, basic goalkeeper behavior, ball containment around the pitch, attacking/defending AI foundations, and touch controls. It is not yet a complete football simulation: LAN multiplayer, full match rules, robust passing decisions for AI, player animations, fouls, offsides, substitutions, and polished tactics remain future work.
 
-### Prototype controls
+### Controls
 
 - **Move:** on-screen joystick (or WASD / arrow keys)
 - **Pass:** PASS button (or J)
 - **Shoot:** SHOOT button (or K)
 - **Switch player:** SWITCH button (or Tab)
+- **Defending:** PRESS and TACKLE appear when the home side is not in possession.
 
-The first build uses a simple chase-and-support AI. It is intended for testing the feel of movement and ball interaction, not realistic match tactics yet.
+Controls use landscape layout and rounded-rectangle action buttons. The AI is still being tuned and should be treated as prototype behavior rather than finished match intelligence.
+
+## Android debug APKs
+
+Each successful GitHub Actions run on the development branch produces two separate APK artifacts:
+
+- **Floodlight-ARM64-debug:** for 64-bit ARM Android phones.
+- **Floodlight-ARM32-debug:** for 32-bit ARM Android phones.
+
+Open the [Floodlight pull request](https://github.com/Space4414/Floodlight/pull/1), open its latest Actions run, and download the artifact matching your phone. Extract the ZIP and install the APK inside. Do not install both variants at once. The APKs are debug-signed test builds, not Play Store releases. The workflow reuses a cached test signing key so later builds can update the installed test version; the first build using this new signing key may require uninstalling an older prototype first.
 
 See [the roadmap](docs/ROADMAP.md) for milestones and technical constraints.
-
-
-### Android test build
-
-Every successful GitHub Actions run on this development branch exports a debug APK for both ARMv7 and ARM64 Android devices. Open the run linked from the [Floodlight pull request](https://github.com/Space4414/Floodlight/pull/1), then download the `Floodlight-Android-debug` artifact from the run's Artifacts section. Extract the ZIP and install `Floodlight-debug.apk`. This is a debug-signed testing build, not a Play Store release.
