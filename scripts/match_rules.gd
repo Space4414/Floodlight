@@ -263,13 +263,6 @@ func _shoot_ball() -> void:
 	_kick(shot_direction * power + Vector3.UP * clampf(2.0 + remaining * 0.035, 2.2, 4.0))
 
 
-func _update_ball_interaction(delta: float) -> void:
-	if tackle_requested:
-		tackle_requested = false
-		_start_tackle_assist()
-	super(delta)
-
-
 func _start_tackle_assist() -> void:
 	if selected_player == null:
 		return
@@ -299,43 +292,6 @@ func _try_assisted_tackle() -> void:
 	auto_tackle_cooldown = 0.85
 	tackle_assist_timer = 0.0
 	tackle_assist_target = null
-
-func _pass_ball() -> void:
-	var receiver: MatchPlayer
-	var best := INF
-	var team := home_players if selected_player.is_home_team else away_players
-	for mate: MatchPlayer in team:
-		if mate == selected_player:
-			continue
-		var offset := mate.global_position - ball.global_position
-		offset.y = 0.0
-		var angle := aim.angle_to(offset.normalized())
-		var score := offset.length() + angle * 45.0
-		if angle < 0.6 and offset.length() < 45.0 and score < best:
-			best = score
-			receiver = mate
-	var direction := aim
-	var distance := 18.0
-	if receiver != null:
-		var offset := receiver.global_position - ball.global_position
-		offset.y = 0.0
-		direction = offset.normalized()
-		distance = offset.length()
-	var speed := clampf(8.0 + distance * 0.55, 10.0, 28.0)
-	_kick(direction * speed + Vector3.UP * 0.6)
-	if receiver != null and selected_player.is_home_team and not receiver.is_goalkeeper:
-		_select_player(home_players.find(receiver))
-
-
-func _shoot_ball() -> void:
-	var direction := aim
-	if aim.z > 0.3:
-		var hit_x := ball.global_position.x + aim.x / aim.z * (FIELD_HALF_LENGTH - ball.global_position.z)
-		if absf(hit_x) < 12.0:
-			var target := Vector3(clampf(hit_x, -3.2, 3.2), 0.0, FIELD_HALF_LENGTH)
-			direction = (target - Vector3(ball.global_position.x, 0.0, ball.global_position.z)).normalized()
-	_kick(direction * 29.0 + Vector3.UP * 4.0)
-
 
 func _kick(velocity: Vector3) -> void:
 	ball.apply_central_impulse((velocity - ball.linear_velocity) * ball.mass)
