@@ -4,7 +4,6 @@ signal joystick_changed(direction: Vector2)
 signal pass_pressed
 signal shoot_pressed
 signal switch_pressed
-signal press_pressed
 signal press_changed(held: bool)
 signal tackle_pressed
 signal reset_pressed
@@ -38,7 +37,7 @@ func _ready() -> void:
 	_add_button("PASS", pass_pressed.emit)
 	_add_button("SHOOT", shoot_pressed.emit)
 	_add_button("SWITCH", switch_pressed.emit)
-	_press_button = _add_button("PRESS", press_pressed.emit)
+	_press_button = _add_button("PRESS", func() -> void: pass)
 	_tackle_button = _add_button("TACKLE", tackle_pressed.emit)
 	_add_button("RESET", reset_pressed.emit)
 	_press_button.button_down.connect(func() -> void: press_changed.emit(true))
