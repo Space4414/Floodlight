@@ -97,13 +97,18 @@ func _run_smoke_test() -> void:
 		return
 
 	# Sprint must consume stamina while the player is moving.
-	match_scene.selected_player.move_direction = Vector3(0.0, 0.0, 1.0)
-	match_scene.selected_player.sprinting = true
-	await physics_frame
-	if match_scene.selected_player.stamina >= 100.0:
+	var sprint_test_player: MatchPlayer = match_scene.selected_player
+	if sprint_test_player == null:
+		_fail("A selected player is required for sprint testing.")
+		return
+	sprint_test_player.move_direction = Vector3(0.0, 0.0, 1.0)
+	sprint_test_player.sprinting = true
+	var stamina_before_sprint := sprint_test_player.stamina
+	sprint_test_player._physics_process(1.0 / 60.0)
+	if sprint_test_player.stamina >= stamina_before_sprint:
 		_fail("Sprint must activate and consume stamina while moving.")
 		return
-	match_scene.selected_player.sprinting = false
+	sprint_test_player.sprinting = false
 
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
