@@ -55,6 +55,9 @@ func _run_smoke_test() -> void:
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
+	if not controlled_player.get("sprinting") is bool or controlled_player.get("stamina") == null:
+		_fail("Player sprint and stamina controls are missing.")
+		return
 
 	# Passing assistance must select a teammate, never an opponent.
 	match_scene.selected_player.global_position = Vector3.ZERO
