@@ -1,8 +1,6 @@
 name: Godot project validation and Android APKs
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches:
       - main
