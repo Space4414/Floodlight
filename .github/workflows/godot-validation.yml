@@ -41,20 +41,10 @@ jobs:
         run: godot --headless --path . --quit-after 5
 
   android-apks:
-    name: Export Android ${{ matrix.abi }} APK
+    name: Export separate ARM APKs
     runs-on: ubuntu-24.04
     needs: validate
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - abi: ARM64
-            preset: Android ARM64
-            apk: Floodlight-debug-arm64.apk
-          - abi: ARM32
-            preset: Android ARM32
-            apk: Floodlight-debug-arm32.apk
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -81,6 +71,11 @@ jobs:
           wget --quiet https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -O /tmp/godot-templates.tpz
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
+      - name: Restore stable test signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: floodlight-debug-keystore-v1
       - name: Configure Android paths and debug signing
         shell: bash
         run: |
@@ -92,26 +87,36 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
-          keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Floodlight Debug,O=Floodlight,C=US"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Floodlight Debug,O=Floodlight,C=US"
+          fi
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
       - name: Import project resources
         run: godot --headless --path . --editor --import
-      - name: Export ABI-specific debug APK
-        env:
-          PRESET: ${{ matrix.preset }}
-          APK: ${{ matrix.apk }}
+      - name: Export ARM64 debug APK
         run: |
-          set -euo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "$PRESET" "build/$APK"
-          test -s "build/$APK"
-          unzip -t "build/$APK"
-      - name: Upload ABI-specific APK
+          godot --headless --path . --export-debug "Android ARM64" build/Floodlight-debug-arm64.apk
+          test -s build/Floodlight-debug-arm64.apk
+          unzip -t build/Floodlight-debug-arm64.apk
+      - name: Export ARM32 debug APK
+        run: |
+          godot --headless --path . --export-debug "Android ARM32" build/Floodlight-debug-arm32.apk
+          test -s build/Floodlight-debug-arm32.apk
+          unzip -t build/Floodlight-debug-arm32.apk
+      - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Floodlight-${{ matrix.abi }}-debug-${{ github.sha }}
-          path: build/${{ matrix.apk }}
+          name: Floodlight-ARM64-debug-${{ github.sha }}
+          path: build/Floodlight-debug-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload ARM32 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Floodlight-ARM32-debug-${{ github.sha }}
+          path: build/Floodlight-debug-arm32.apk
           if-no-files-found: error
           retention-days: 14
