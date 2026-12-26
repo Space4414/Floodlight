@@ -22,6 +22,10 @@ var joystick_input := Vector2.ZERO
 var pass_requested := false
 var shoot_requested := false
 var switch_requested := false
+var press_requested := false
+var tackle_requested := false
+var ai_shot_cooldown := 0.0
+var home_possession := false
 var hud_label: Label
 var match_score := Vector2i.ZERO
 var first_touch_cooldown := 0.0
@@ -47,6 +51,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_update_player_control()
 	_update_team_ai(delta)
+	_update_ai_ball_play(delta)
 	_update_ball_interaction(delta)
 	_update_goal_detection()
 	_update_camera(delta)
@@ -107,7 +112,31 @@ func _create_pitch() -> void:
 	ground_shape.shape = box_shape
 	ground_shape.position.y = -0.25
 	ground.add_child(ground_shape)
+	_create_ball_boundaries()
 
+
+func _create_ball_boundaries() -> void:
+	var wall_height := 3.5
+	_add_boundary_wall("WestTouchlineBarrier", Vector3(-FIELD_HALF_WIDTH - 0.25, wall_height * 0.5, 0), Vector3(0.5, wall_height, FIELD_LENGTH + 1.0))
+	_add_boundary_wall("EastTouchlineBarrier", Vector3(FIELD_HALF_WIDTH + 0.25, wall_height * 0.5, 0), Vector3(0.5, wall_height, FIELD_LENGTH + 1.0))
+	var goal_half_width := 3.9
+	var side_width := (FIELD_WIDTH - goal_half_width * 2.0) * 0.5
+	for side in [-1.0, 1.0]:
+		var z := float(side) * (FIELD_HALF_LENGTH + 0.15)
+		_add_boundary_wall("GoalLineLeftBarrier", Vector3(-FIELD_HALF_WIDTH + side_width * 0.5, wall_height * 0.5, z), Vector3(side_width, wall_height, 0.5))
+		_add_boundary_wall("GoalLineRightBarrier", Vector3(FIELD_HALF_WIDTH - side_width * 0.5, wall_height * 0.5, z), Vector3(side_width, wall_height, 0.5))
+		_add_boundary_wall("GoalBackstop", Vector3(0, wall_height * 0.5, float(side) * (FIELD_HALF_LENGTH + 7.0)), Vector3(goal_half_width * 2.0, wall_height, 0.5))
+
+func _add_boundary_wall(wall_name: String, wall_position: Vector3, wall_size: Vector3) -> void:
+	var wall := StaticBody3D.new()
+	wall.name = wall_name
+	wall.position = wall_position
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = wall_size
+	collision.shape = shape
+	wall.add_child(collision)
+	add_child(wall)
 
 func _create_pitch_markings() -> void:
 	var white := _make_material(Color(0.9, 0.94, 0.88))
@@ -250,6 +279,8 @@ func _create_touch_controls() -> void:
 	touch_controls.pass_pressed.connect(_on_pass_requested)
 	touch_controls.shoot_pressed.connect(_on_shoot_requested)
 	touch_controls.switch_pressed.connect(_on_switch_requested)
+	touch_controls.press_pressed.connect(_on_press_requested)
+	touch_controls.tackle_pressed.connect(_on_tackle_requested)
 
 
 func _create_hud() -> void:
@@ -280,9 +311,18 @@ func _on_switch_requested() -> void:
 	switch_requested = true
 
 
+func _on_press_requested() -> void:
+	press_requested = true
+
+
+func _on_tackle_requested() -> void:
+	tackle_requested = true
+
+
 func _update_player_control() -> void:
 	if selected_player == null:
 		return
+	touch_controls.set_defending_state(not home_possession)
 	var keyboard := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction_2d := keyboard if keyboard.length_squared() > 0.01 else joystick_input
 	selected_player.move_direction = Vector3(direction_2d.x, 0.0, direction_2d.y)
@@ -298,6 +338,8 @@ func _update_player_control() -> void:
 func _update_team_ai(delta: float) -> void:
 	var closest_away := _closest_outfield_player(away_players)
 	var closest_home := _closest_outfield_player(home_players)
+	var owner := _closest_player_to_ball()
+	home_possession = owner != null and owner.is_home_team and owner.global_position.distance_to(ball.global_position) < 2.0
 	for index in range(away_players.size()):
 		var player: MatchPlayer = away_players[index]
 		var target := player.formation_position
@@ -306,7 +348,7 @@ func _update_team_ai(delta: float) -> void:
 		elif player == closest_away:
 			target = ball.global_position
 		else:
-			var ball_shift := clampf(ball.global_position.z * 0.22, -9.0, 9.0)
+			var ball_shift := clampf((ball.global_position.z - player.formation_position.z) * 0.30, -10.0, 10.0)
 			target.z = player.formation_position.z - ball_shift
 			if index % 3 == 0:
 				target.x += clampf(ball.global_position.x * 0.18, -5.0, 5.0)
@@ -331,6 +373,48 @@ func _update_team_ai(delta: float) -> void:
 	_update_goalkeeper_save(away_players[0], false, delta)
 	_update_goalkeeper_save(home_players[0], true, delta)
 
+
+func _closest_player_to_ball() -> MatchPlayer:
+	var closest: MatchPlayer
+	var best_distance := INF
+	for player: MatchPlayer in home_players + away_players:
+		var distance := player.global_position.distance_squared_to(ball.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			closest = player
+	return closest
+
+func _closest_opponent_to_selected() -> MatchPlayer:
+	var opponents := away_players if selected_player.is_home_team else home_players
+	var closest: MatchPlayer
+	var best_distance := INF
+	for player: MatchPlayer in opponents:
+		if player.is_goalkeeper:
+			continue
+		var distance := player.global_position.distance_squared_to(selected_player.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			closest = player
+	return closest
+
+func _update_ai_ball_play(delta: float) -> void:
+	ai_shot_cooldown = maxf(0.0, ai_shot_cooldown - delta)
+	var owner := _closest_player_to_ball()
+	if owner == null or owner.global_position.distance_to(ball.global_position) > 1.75:
+		return
+	if not owner.is_home_team:
+		var goal_distance := absf(ball.global_position.z + FIELD_HALF_LENGTH)
+		if goal_distance < 29.0 and ai_shot_cooldown <= 0.0:
+			var shot_target := Vector3(clampf(-ball.global_position.x * 0.15, -2.5, 2.5), 1.15, -FIELD_HALF_LENGTH - 2.0)
+			var shot_direction := (shot_target - ball.global_position).normalized()
+			ball.apply_central_impulse(shot_direction * 12.5 + Vector3.UP * 1.4)
+			ball.apply_torque_impulse(Vector3(0.0, 1.6, 0.0))
+			ai_shot_cooldown = 1.25
+		else:
+			var carry_direction := (Vector3(0.0, 0.0, -1.0) + Vector3(-owner.global_position.x * 0.012, 0.0, 0.0)).normalized()
+			ball.apply_central_force(carry_direction * 7.0)
+	elif owner != selected_player:
+		ball.apply_central_force(Vector3(0.0, 0.0, 4.0))
 
 func _closest_outfield_player(team: Array[MatchPlayer]) -> MatchPlayer:
 	var closest: MatchPlayer
@@ -415,6 +499,17 @@ func _update_ball_interaction(delta: float) -> void:
 		shoot_requested = false
 		if distance_to_ball < 2.8:
 			_shoot_ball()
+	if press_requested:
+		press_requested = false
+		if distance_to_ball < 3.0:
+			ball.apply_central_impulse((ball.global_position - selected_player.global_position).normalized() * 3.0)
+	if tackle_requested:
+		tackle_requested = false
+		var opponent := _closest_opponent_to_selected()
+		if opponent != null and opponent.global_position.distance_to(selected_player.global_position) < 2.0:
+			var tackle_direction := (ball.global_position - opponent.global_position).normalized()
+			ball.apply_central_impulse(tackle_direction * 5.5 + Vector3.UP * 0.35)
+			opponent.move_direction = tackle_direction * 0.5
 
 
 func _pass_ball() -> void:
