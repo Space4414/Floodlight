@@ -56,6 +56,20 @@ func _run_smoke_test() -> void:
 		_fail("Match player controller script is missing.")
 		return
 
+	# Passing assistance must select a teammate, never an opponent.
+	match_scene.selected_player.global_position = Vector3.ZERO
+	match_ball_body.global_position = Vector3.ZERO
+	match_scene.home_players[8].global_position = Vector3(3.0, 0.0, 8.0)
+	match_scene.home_players[10].global_position = Vector3(15.0, 0.0, 0.0)
+	var nearest_receiver: MatchPlayer = match_scene._choose_pass_receiver(Vector3.FORWARD, false)
+	if nearest_receiver != match_scene.home_players[8]:
+		_fail("An undirected pass must select the nearest available teammate.")
+		return
+	var directional_receiver: MatchPlayer = match_scene._choose_pass_receiver(Vector3.RIGHT, true)
+	if directional_receiver != match_scene.home_players[10]:
+		_fail("A directional pass must select the teammate in the aimed direction.")
+		return
+
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
 			[Vector3(-20, 0.2, -54), true, "CORNER", false], [Vector3(-20, 0.2, -54), false, "GOAL KICK", true],
