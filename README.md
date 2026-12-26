@@ -30,3 +30,8 @@ The prototype now has a first playable single-player match foundation: a control
 The first build uses a simple chase-and-support AI. It is intended for testing the feel of movement and ball interaction, not realistic match tactics yet.
 
 See [the roadmap](docs/ROADMAP.md) for milestones and technical constraints.
+
+
+### Android test build
+
+Every successful GitHub Actions run on this development branch exports a debug APK for both ARMv7 and ARM64 Android devices. Open the run linked from the [Floodlight pull request](https://github.com/Space4414/Floodlight/pull/1), then download the `Floodlight-Android-debug` artifact from the run's Artifacts section. Extract the ZIP and install `Floodlight-debug.apk`. This is a debug-signed testing build, not a Play Store release.
