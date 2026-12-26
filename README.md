@@ -18,6 +18,15 @@ The project starts on **Godot 4.8 stable** using the **Compatibility renderer**.
 
 ## Current state
 
-The initial prototype branch contains a 3D pitch, simple goal frames, 22 placeholder players, a physics-driven ball, and an elevated camera. It is a foundation scene, not a playable match yet.
+The prototype now has a first playable single-player match foundation: a controllable home-team player, touch joystick, pass/shoot/switch buttons, keyboard fallback for desktop testing, physics-based ball nudges and kicks, basic away-team AI, and a camera that tracks the play. The match is still an early prototype: scoring, match rules, polished animations, full tactical AI, Android export testing, and LAN multiplayer are not implemented yet.
+
+### Prototype controls
+
+- **Move:** on-screen joystick (or WASD / arrow keys)
+- **Pass:** PASS button (or J)
+- **Shoot:** SHOOT button (or K)
+- **Switch player:** SWITCH button (or Tab)
+
+The first build uses a simple chase-and-support AI. It is intended for testing the feel of movement and ball interaction, not realistic match tactics yet.
 
 See [the roadmap](docs/ROADMAP.md) for milestones and technical constraints.
