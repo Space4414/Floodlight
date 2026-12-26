@@ -140,6 +140,166 @@ func _update_ball_interaction(delta: float) -> void:
 	super(delta)
 
 
+
+var tackle_assist_timer := 0.0
+var tackle_assist_target: MatchPlayer
+
+
+func _update_team_ai(delta: float) -> void:
+	super(delta)
+	if restart_kind != "" or selected_player == null:
+		return
+	if possession_known and home_possession:
+		var owner := _closest_player_to_ball()
+		if owner != null and owner.is_home_team and not owner.is_goalkeeper:
+			var owner_distance := owner.global_position.distance_to(ball.global_position)
+			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
+			if owner != selected_player and owner_distance < 1.45 and selected_distance > owner_distance + 2.2 and auto_switch_cooldown <= 0.0:
+				_select_player(home_players.find(owner))
+				auto_switch_cooldown = 0.7
+	elif not possession_known:
+		var nearest_home := _closest_outfield_player(home_players)
+		if nearest_home != null and nearest_home != selected_player and auto_switch_cooldown <= 0.0:
+			var candidate_distance := nearest_home.global_position.distance_to(ball.global_position)
+			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
+			if selected_distance > candidate_distance + 3.5:
+				_select_player(home_players.find(nearest_home))
+				auto_switch_cooldown = 0.7
+
+
+func _update_player_control() -> void:
+	super()
+	if selected_player == null or restart_kind != "":
+		return
+	var stick_direction := _screen_input()
+	var has_manual_direction := stick_direction.length() > 0.12
+	tackle_assist_timer = maxf(0.0, tackle_assist_timer - get_physics_process_delta_time())
+	if tackle_assist_timer > 0.0 and tackle_assist_target != null and is_instance_valid(tackle_assist_target):
+		var approach := ball.global_position - selected_player.global_position
+		approach.y = 0.0
+		selected_player.move_direction = _constrain_player_direction(selected_player, approach.normalized() + _get_player_separation(selected_player) * 1.5)
+		_try_assisted_tackle()
+	elif not has_manual_direction and not possession_known:
+		var nearest_home := _closest_outfield_player(home_players)
+		var nearest_all := _closest_player_to_ball()
+		var selected_distance := selected_player.global_position.distance_to(ball.global_position)
+		var nearest_home_distance := nearest_home.global_position.distance_to(ball.global_position) if nearest_home != null else INF
+		var nearest_all_distance := nearest_all.global_position.distance_to(ball.global_position) if nearest_all != null else INF
+		var ball_is_loose := nearest_all_distance > 1.35 or ball.linear_velocity.length() > 5.0
+		if ball_is_loose and nearest_home == selected_player and selected_distance <= nearest_home_distance + 0.2:
+			var intercept := ball.global_position + ball.linear_velocity * 0.22
+			var chase := intercept - selected_player.global_position
+			chase.y = 0.0
+			selected_player.move_direction = _constrain_player_direction(selected_player, chase.normalized() + _get_player_separation(selected_player) * 1.5)
+
+
+func _pass_ball() -> void:
+	var has_direction := _screen_input().length() > 0.18
+	var pass_direction := aim
+	if not has_direction:
+		pass_direction = -selected_player.global_transform.basis.z
+		pass_direction.y = 0.0
+		pass_direction = pass_direction.normalized()
+	var receiver := _choose_pass_receiver(pass_direction, has_direction)
+	var target_direction := pass_direction
+	var distance := 20.0
+	if receiver != null:
+		var lead := receiver.global_position + receiver.velocity * 0.28
+		var offset := lead - ball.global_position
+		offset.y = 0.0
+		if offset.length() > 0.1:
+			target_direction = offset.normalized()
+			distance = offset.length()
+	var pass_speed := clampf(9.5 + distance * 0.42, 11.0, 25.0)
+	_kick(target_direction * pass_speed + Vector3.UP * 0.45)
+	if receiver != null and receiver.is_home_team and not receiver.is_goalkeeper:
+		_select_player(home_players.find(receiver))
+
+
+func _choose_pass_receiver(direction: Vector3, directional: bool) -> MatchPlayer:
+	if selected_player == null:
+		return null
+	var team: Array[MatchPlayer] = home_players if selected_player.is_home_team else away_players
+	var best: MatchPlayer
+	var best_score := INF
+	var fallback: MatchPlayer
+	var fallback_distance := INF
+	var forward := direction.normalized()
+	for mate: MatchPlayer in team:
+		if mate == selected_player or mate.is_goalkeeper:
+			continue
+		var offset := mate.global_position - ball.global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance < 1.0 or distance > 48.0:
+			continue
+		if distance < fallback_distance:
+			fallback_distance = distance
+			fallback = mate
+		var angle := forward.angle_to(offset.normalized())
+		if directional and angle > 1.22:
+			continue
+		var progress := offset.z * (1.0 if selected_player.is_home_team else -1.0)
+		var score := distance + angle * (23.0 if directional else 0.0) - progress * 0.045
+		if score < best_score:
+			best_score = score
+			best = mate
+	return best if best != null else fallback
+
+
+func _shoot_ball() -> void:
+	var has_direction := _screen_input().length() > 0.18
+	var remaining := maxf(5.0, FIELD_HALF_LENGTH - ball.global_position.z)
+	var keeper_x := away_players[0].global_position.x if selected_player.is_home_team else home_players[0].global_position.x
+	var keeper_avoid_x := -2.1 if keeper_x >= 0.0 else 2.1
+	var aimed_x := ball.global_position.x
+	if aim.z > 0.12:
+		aimed_x += (aim.x / aim.z) * remaining
+	var target_x := lerpf(keeper_avoid_x, clampf(aimed_x, -3.0, 3.0), 0.72 if has_direction else 0.28)
+	var attack_sign := 1.0 if selected_player.is_home_team else -1.0
+	var target := Vector3(target_x, 0.85, attack_sign * (FIELD_HALF_LENGTH + 1.0))
+	var shot_direction := (target - ball.global_position).normalized()
+	var power := clampf(22.0 + remaining * 0.12, 23.0, 31.0)
+	_kick(shot_direction * power + Vector3.UP * clampf(2.0 + remaining * 0.035, 2.2, 4.0))
+
+
+func _update_ball_interaction(delta: float) -> void:
+	if tackle_requested:
+		tackle_requested = false
+		_start_tackle_assist()
+	super(delta)
+
+
+func _start_tackle_assist() -> void:
+	if selected_player == null:
+		return
+	var target := _closest_opponent_to_selected()
+	if target == null:
+		return
+	tackle_assist_target = target
+	tackle_assist_timer = 0.65
+	var to_ball := ball.global_position - selected_player.global_position
+	to_ball.y = 0.0
+	if to_ball.length() < 2.15:
+		_try_assisted_tackle()
+
+
+func _try_assisted_tackle() -> void:
+	if selected_player == null or tackle_assist_target == null or auto_tackle_cooldown > 0.0:
+		return
+	var ball_distance := selected_player.global_position.distance_to(ball.global_position)
+	var opponent_distance := tackle_assist_target.global_position.distance_to(ball.global_position)
+	if ball_distance > 2.0 or opponent_distance > 2.5:
+		return
+	var clear_direction := Vector3(0.0, 0.0, 1.0)
+	var lateral := signf(selected_player.global_position.x - ball.global_position.x) * 0.22
+	clear_direction.x = lateral
+	ball.apply_central_impulse(clear_direction.normalized() * 6.2 + Vector3.UP * 0.12)
+	last_touch_home = selected_player.is_home_team
+	auto_tackle_cooldown = 0.85
+	tackle_assist_timer = 0.0
+	tackle_assist_target = null
+
 func _pass_ball() -> void:
 	var receiver: MatchPlayer
 	var best := INF
