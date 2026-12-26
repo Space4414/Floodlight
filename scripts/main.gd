@@ -23,6 +23,10 @@ var pass_requested := false
 var shoot_requested := false
 var switch_requested := false
 var hud_label: Label
+var match_score := Vector2i.ZERO
+var first_touch_cooldown := 0.0
+var home_keeper_save_cooldown := 0.0
+var away_keeper_save_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -42,8 +46,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_player_control()
-	_update_team_ai()
-	_update_ball_interaction()
+	_update_team_ai(delta)
+	_update_ball_interaction(delta)
+	_update_goal_detection()
 	_update_camera(delta)
 
 
@@ -160,7 +165,7 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 	add_child(team)
 	for index in range(positions.size()):
 		var player := MatchPlayer.new()
-		player.name = "Player_%02d" % (index + 1)
+		player.name = "Player_%02d" % [match_score.x, match_score.y, index + 1]
 		player.position = Vector3(positions[index].x, 0.0, positions[index].y)
 		player.is_home_team = is_home
 		player.is_goalkeeper = index == 0
@@ -290,33 +295,117 @@ func _update_player_control() -> void:
 		shoot_requested = true
 
 
-func _update_team_ai() -> void:
+func _update_team_ai(delta: float) -> void:
+	var closest_away := _closest_outfield_player(away_players)
+	var closest_home := _closest_outfield_player(home_players)
 	for index in range(away_players.size()):
 		var player: MatchPlayer = away_players[index]
 		var target := player.formation_position
 		if player.is_goalkeeper:
-			target.x = clampf(ball.global_position.x * 0.35, -3.2, 3.2)
+			target = _goalkeeper_target(player, false)
+		elif player == closest_away:
+			target = ball.global_position
 		else:
-			var distance_to_ball := player.global_position.distance_to(ball.global_position)
-			if distance_to_ball < 27.0:
-				var support_offset := Vector3(float((index % 3) - 1) * 2.8, 0.0, float((index % 2) * 2 - 1) * 2.0)
-				target = ball.global_position + support_offset
-		var direction := target - player.global_position
-		direction.y = 0.0
-		player.move_direction = direction.normalized() if direction.length() > 0.8 else Vector3.ZERO
-		player.move_speed = 5.0 if not player.is_goalkeeper else 4.0
-	for player: MatchPlayer in home_players:
-		if player != selected_player:
-			player.move_direction = Vector3.ZERO
+			var ball_shift := clampf(ball.global_position.z * 0.22, -9.0, 9.0)
+			target.z = player.formation_position.z - ball_shift
+			if index % 3 == 0:
+				target.x += clampf(ball.global_position.x * 0.18, -5.0, 5.0)
+			if player.global_position.distance_to(ball.global_position) < 12.0:
+				target = player.formation_position.lerp(ball.global_position, 0.28)
+		_set_ai_movement(player, target, 5.4 if player == closest_away else 4.5)
+	for index in range(home_players.size()):
+		var player: MatchPlayer = home_players[index]
+		if player == selected_player:
+			continue
+		if player.is_goalkeeper:
+			_set_ai_movement(player, _goalkeeper_target(player, true), 4.0)
+		elif player == closest_home and selected_player.global_position.distance_to(ball.global_position) > 5.0:
+			_set_ai_movement(player, ball.global_position, 4.8)
+		else:
+			var support_target := player.formation_position
+			var attacking_shift := clampf(ball.global_position.z * 0.12, -5.0, 7.0)
+			support_target.z += attacking_shift
+			if index % 3 == 0:
+				support_target.x += clampf(ball.global_position.x * 0.12, -3.5, 3.5)
+			_set_ai_movement(player, support_target, 4.2)
+	_update_goalkeeper_save(away_players[0], false, delta)
+	_update_goalkeeper_save(home_players[0], true, delta)
 
 
-func _update_ball_interaction() -> void:
+func _closest_outfield_player(team: Array[MatchPlayer]) -> MatchPlayer:
+	var closest: MatchPlayer
+	var best_distance := INF
+	for player: MatchPlayer in team:
+		if player.is_goalkeeper:
+			continue
+		var distance := player.global_position.distance_squared_to(ball.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			closest = player
+	return closest
+
+
+func _set_ai_movement(player: MatchPlayer, target: Vector3, speed: float) -> void:
+	var direction := target - player.global_position
+	direction.y = 0.0
+	player.move_direction = direction.normalized() if direction.length() > 0.85 else Vector3.ZERO
+	player.move_speed = speed
+
+
+func _goalkeeper_target(keeper: MatchPlayer, is_home: bool) -> Vector3:
+	var target := keeper.formation_position
+	target.x = clampf(ball.global_position.x * 0.48, -3.3, 3.3)
+	var goal_z := -FIELD_HALF_LENGTH + 2.0 if is_home else FIELD_HALF_LENGTH - 2.0
+	target.z = goal_z
+	if absf(ball.global_position.z - goal_z) < 18.0:
+		target.z = lerpf(goal_z, ball.global_position.z, 0.16)
+	return target
+
+
+func _update_goalkeeper_save(keeper: MatchPlayer, is_home: bool, delta: float) -> void:
+	if is_home:
+		home_keeper_save_cooldown = maxf(0.0, home_keeper_save_cooldown - delta)
+	else:
+		away_keeper_save_cooldown = maxf(0.0, away_keeper_save_cooldown - delta)
+	var cooldown := home_keeper_save_cooldown if is_home else away_keeper_save_cooldown
+	if cooldown > 0.0:
+		return
+	if keeper.global_position.distance_to(ball.global_position) > 1.65:
+		return
+	var clear_direction := Vector3(0.0, 0.22, 1.0 if is_home else -1.0)
+	clear_direction.x = signf(ball.global_position.x - keeper.global_position.x) * 0.7
+	ball.apply_central_impulse(clear_direction.normalized() * 6.8)
+	ball.apply_torque_impulse(Vector3(0.0, 1.8, 0.0))
+	if is_home:
+		home_keeper_save_cooldown = 0.9
+	else:
+		away_keeper_save_cooldown = 0.9
+
+
+func _update_ball_interaction(delta: float) -> void:
+	first_touch_cooldown = maxf(0.0, first_touch_cooldown - delta)
+	var closest_player: MatchPlayer
+	var closest_distance := INF
+	for player: MatchPlayer in home_players + away_players:
+		var distance := player.global_position.distance_to(ball.global_position)
+		if distance < closest_distance:
+			closest_distance = distance
+			closest_player = player
+	if closest_player != null and closest_distance < 1.05 and first_touch_cooldown <= 0.0:
+		var incoming := ball.linear_velocity
+		if incoming.length() > 1.2:
+			var cushion := -incoming.normalized() * minf(incoming.length() * 0.22, 1.8)
+			ball.apply_central_impulse(cushion)
+			first_touch_cooldown = 0.22
 	if selected_player == null:
 		return
 	var distance_to_ball := selected_player.global_position.distance_to(ball.global_position)
-	if distance_to_ball < 1.35 and selected_player.move_direction.length_squared() > 0.01:
+	if distance_to_ball < 1.45 and selected_player.move_direction.length_squared() > 0.01:
 		var nudge := selected_player.move_direction.normalized()
-		ball.apply_central_force(Vector3(nudge.x, 0.0, nudge.z) * 2.2)
+		var desired_touch := Vector3(nudge.x, 0.0, nudge.z) * 2.0
+		var relative_velocity := desired_touch - Vector3(ball.linear_velocity.x, 0.0, ball.linear_velocity.z)
+		ball.apply_central_force(relative_velocity * 1.15)
+		ball.apply_torque(Vector3(-nudge.z, 0.0, nudge.x) * 0.12)
 
 	if pass_requested:
 		pass_requested = false
@@ -347,12 +436,14 @@ func _pass_ball() -> void:
 	else:
 		direction = Vector3(0.0, 0.08, 1.0).normalized()
 	ball.apply_central_impulse(direction * 7.5)
+	ball.apply_torque_impulse(Vector3(0.0, 1.1, 0.0))
 
 
 func _shoot_ball() -> void:
 	var target := Vector3(0.0, 1.0, FIELD_HALF_LENGTH + 4.0)
 	var direction := (target - ball.global_position).normalized()
 	ball.apply_central_impulse(direction * 17.0 + Vector3.UP * 1.2)
+	ball.apply_torque_impulse(Vector3(0.0, 2.8, 0.0))
 
 
 func _switch_player() -> void:
@@ -381,6 +472,28 @@ func _select_player(index: int) -> void:
 		selected_visual.scale = Vector3(1.18, 1.04, 1.18)
 	if hud_label:
 		hud_label.text = "FLOODLIGHT  •  RED TEAM  •  PLAYER %02d\nMove: joystick / WASD     Pass: J     Shoot: K     Switch: Tab" % (index + 1)
+
+
+func _update_goal_detection() -> void:
+	if absf(ball.global_position.x) > 4.0 or ball.global_position.y > 3.0:
+		return
+	if ball.global_position.z < -FIELD_HALF_LENGTH - 0.8:
+		match_score.y += 1
+		_reset_after_goal()
+	elif ball.global_position.z > FIELD_HALF_LENGTH + 0.8:
+		match_score.x += 1
+		_reset_after_goal()
+
+
+func _reset_after_goal() -> void:
+	if hud_label:
+		hud_label.text = "FLOODLIGHT  •  RED %d - %d BLUE\nGoal! Tap the joystick to kick off again." % [match_score.x, match_score.y]
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	ball.global_position = Vector3(0, 0.45, 0)
+	for player: MatchPlayer in home_players + away_players:
+		player.velocity = Vector3.ZERO
+		player.global_position = player.formation_position
 
 
 func _update_camera(delta: float) -> void:
