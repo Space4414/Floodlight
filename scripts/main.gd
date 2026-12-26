@@ -10,14 +10,13 @@ const LINE_THICKNESS := 0.12
 const PLAYER_HEIGHT := 1.8
 const PLAYER_RADIUS := 0.34
 
-const MatchPlayerScript = preload("res://scripts/match_player.gd")
 const TouchControlsScript = preload("res://scripts/touch_controls.gd")
 
 var ball: RigidBody3D
 var camera: Camera3D
-var home_players: Array[CharacterBody3D] = []
-var away_players: Array[CharacterBody3D] = []
-var selected_player: CharacterBody3D
+var home_players: Array[MatchPlayer] = []
+var away_players: Array[MatchPlayer] = []
+var selected_player: MatchPlayer
 var touch_controls: CanvasLayer
 var joystick_input := Vector2.ZERO
 var pass_requested := false
@@ -160,9 +159,8 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 	team.name = team_name
 	add_child(team)
 	for index in range(positions.size()):
-		var player := CharacterBody3D.new()
+		var player := MatchPlayer.new()
 		player.name = "Player_%02d" % (index + 1)
-		player.set_script(MatchPlayerScript)
 		player.position = Vector3(positions[index].x, 0.0, positions[index].y)
 		player.is_home_team = is_home
 		player.is_goalkeeper = index == 0
@@ -294,7 +292,7 @@ func _update_player_control() -> void:
 
 func _update_team_ai() -> void:
 	for index in range(away_players.size()):
-		var player := away_players[index]
+		var player: MatchPlayer = away_players[index]
 		var target := player.formation_position
 		if player.is_goalkeeper:
 			target.x = clampf(ball.global_position.x * 0.35, -3.2, 3.2)
@@ -307,7 +305,7 @@ func _update_team_ai() -> void:
 		direction.y = 0.0
 		player.move_direction = direction.normalized() if direction.length() > 0.8 else Vector3.ZERO
 		player.move_speed = 5.0 if not player.is_goalkeeper else 4.0
-	for player in home_players:
+	for player: MatchPlayer in home_players:
 		if player != selected_player:
 			player.move_direction = Vector3.ZERO
 
@@ -331,7 +329,7 @@ func _update_ball_interaction() -> void:
 
 
 func _pass_ball() -> void:
-	var receiver: CharacterBody3D
+	var receiver: MatchPlayer
 	var best_distance := INF
 	for teammate in home_players:
 		if teammate == selected_player:
