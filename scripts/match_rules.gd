@@ -143,25 +143,58 @@ func _update_team_ai(delta: float) -> void:
 	super(delta)
 	if restart_kind != "" or selected_player == null:
 		return
-	var nearest_all := _closest_player_to_ball()
-	var nearest_all_distance := nearest_all.global_position.distance_to(ball.global_position) if nearest_all != null else INF
-	var ball_is_loose := nearest_all_distance > 1.5 or (ball.linear_velocity.length() > 6.0 and nearest_all_distance > 1.0)
-	if ball_is_loose:
-		var nearest_home := _closest_outfield_player(home_players)
-		if nearest_home != null and nearest_home != selected_player and auto_switch_cooldown <= 0.0:
-			var candidate_distance := nearest_home.global_position.distance_to(ball.global_position)
-			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
-			if selected_distance > candidate_distance + 3.0:
-				_select_player(home_players.find(nearest_home))
-				auto_switch_cooldown = 0.7
-	elif possession_known and home_possession:
-		var owner := nearest_all
-		if owner != null and owner.is_home_team and not owner.is_goalkeeper:
-			var owner_distance := owner.global_position.distance_to(ball.global_position)
-			var selected_distance := selected_player.global_position.distance_to(ball.global_position)
-			if owner != selected_player and owner_distance < 1.45 and selected_distance > owner_distance + 2.2 and auto_switch_cooldown <= 0.0:
-				_select_player(home_players.find(owner))
-				auto_switch_cooldown = 0.7
+	var owner := _closest_player_to_ball()
+	if possession_known and home_possession and owner != null and owner.is_home_team and not owner.is_goalkeeper:
+		var owner_distance := owner.global_position.distance_to(ball.global_position)
+		var selected_distance := selected_player.global_position.distance_to(ball.global_position)
+		if owner != selected_player and owner_distance < 1.35 and selected_distance > owner_distance + 1.25 and auto_switch_cooldown <= 0.0:
+			_select_player(home_players.find(owner))
+			auto_switch_cooldown = 0.35
+	elif not possession_known:
+		var candidate := _best_home_interceptor()
+		if candidate != null and candidate != selected_player and auto_switch_cooldown <= 0.0:
+			var candidate_score := _interception_score(candidate)
+			var selected_score := _interception_score(selected_player)
+			if selected_score > candidate_score + 1.35:
+				_select_player(home_players.find(candidate))
+				auto_switch_cooldown = 0.32
+
+
+func _auto_switch_to_defender() -> void:
+	if selected_player == null:
+		return
+	var candidate := _best_home_interceptor()
+	if candidate == null or candidate == selected_player:
+		return
+	if _interception_score(selected_player) > _interception_score(candidate) + 0.85:
+		_select_player(home_players.find(candidate))
+
+
+func _best_home_interceptor() -> MatchPlayer:
+	var best: MatchPlayer
+	var best_score := INF
+	for player: MatchPlayer in home_players:
+		if player.is_goalkeeper:
+			continue
+		var score := _interception_score(player)
+		if score < best_score:
+			best_score = score
+			best = player
+	return best
+
+
+func _interception_score(player: MatchPlayer) -> float:
+	var predicted := ball.global_position + ball.linear_velocity * 0.28
+	predicted.y = 0.0
+	var player_position := player.global_position
+	player_position.y = 0.0
+	var score := player_position.distance_to(predicted)
+	# Prefer a defender goal-side of the ball, but do not ignore a much better interceptor.
+	if player_position.z > ball.global_position.z + 0.8:
+		score += 3.2
+	if player == selected_player:
+		score -= 0.45
+	return score
 
 
 func _update_player_control() -> void:
@@ -172,6 +205,7 @@ func _update_player_control() -> void:
 	joystick_input = raw
 	if selected_player == null or restart_kind != "":
 		return
+	selected_player.sprinting = (sprint_held or Input.is_action_pressed("sprint")) and _screen_input().length_squared() > 0.01
 	var stick_direction := _screen_input()
 	var has_manual_direction := stick_direction.length() > 0.12
 	tackle_assist_timer = maxf(0.0, tackle_assist_timer - get_physics_process_delta_time())
@@ -351,6 +385,7 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	for player: MatchPlayer in home_players + away_players:
 		player.velocity = Vector3.ZERO
 		player.move_direction = Vector3.ZERO
+		player.sprinting = false
 	if kind == "CORNER":
 		var side := signf(spot.z)
 		for i in range(5, 11):
