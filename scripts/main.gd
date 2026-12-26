@@ -91,7 +91,7 @@ func _create_goals() -> void:
 	var goal_height := 2.44
 	var post_size := 0.18
 	for side in [-1.0, 1.0]:
-		var z_position := side * (FIELD_HALF_LENGTH + 0.12)
+		var z_position: float = float(side) * (FIELD_HALF_LENGTH + 0.12)
 		_make_box(self, "GoalLeftPost", Vector3(post_size, goal_height, post_size), Vector3(-goal_width * 0.5, goal_height * 0.5, z_position), goal_material)
 		_make_box(self, "GoalRightPost", Vector3(post_size, goal_height, post_size), Vector3(goal_width * 0.5, goal_height * 0.5, z_position), goal_material)
 		_make_box(self, "GoalCrossbar", Vector3(goal_width + post_size, post_size, post_size), Vector3(0, goal_height, z_position), goal_material)
