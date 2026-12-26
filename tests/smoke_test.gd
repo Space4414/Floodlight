@@ -22,6 +22,7 @@ func _run_smoke_test() -> void:
 	var west_barrier := match_scene.get_node_or_null("WestTouchlineBarrier")
 	var east_barrier := match_scene.get_node_or_null("EastTouchlineBarrier")
 	var goal_backstop := match_scene.get_node_or_null("GoalBackstop")
+	var match_ball_body := match_ball as RigidBody3D
 
 	if home_team == null or home_team.get_child_count() != 11:
 		_fail("Home team must contain exactly 11 player placeholders.")
@@ -41,12 +42,21 @@ func _run_smoke_test() -> void:
 	if west_barrier == null or east_barrier == null or goal_backstop == null:
 		_fail("Ball containment barriers are missing.")
 		return
+	if match_ball_body.collision_mask != 3:
+		_fail("The ball must collide with the pitch and ball-only containment barriers.")
+		return
+	if west_barrier.collision_layer != 2 or east_barrier.collision_layer != 2:
+		_fail("Containment barriers must not block player movement.")
+		return
+	if int(ProjectSettings.get_setting("display/window/handheld/orientation")) != DisplayServer.SCREEN_LANDSCAPE:
+		_fail("Android project orientation must be landscape.")
+		return
 
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
 
-	print("PASS: playable match scene loaded with 22 player bodies, a physics ball, a broadcast camera, and ball containment barriers.")
+	print("PASS: playable match scene loaded with 22 player bodies, a physics ball, a broadcast camera, and ball-only containment barriers, plus landscape orientation.")
 	quit(0)
 
 
