@@ -64,15 +64,6 @@ func _update_aim() -> void:
 		aim_marker.rotation.y = atan2(aim.x, aim.z)
 
 
-func _update_player_control() -> void:
-	# Reuse the parent logic with the stick rotated to match the camera.
-	var raw := joystick_input
-	var world := _screen_input()
-	joystick_input = Vector2(world.x, world.z)
-	super()
-	joystick_input = raw
-
-
 func _create_pitch() -> void:
 	super()
 	var size := Vector3(FIELD_WIDTH + APRON * 2.0 + 2.0, 0.5, FIELD_LENGTH + APRON * 2.0 + 2.0)
@@ -132,6 +123,9 @@ func _update_camera(delta: float) -> void:
 
 
 func _update_ball_interaction(delta: float) -> void:
+	if tackle_requested:
+		tackle_requested = false
+		_start_tackle_assist()
 	# Right after a kick, stop dribble assist from dragging the ball back.
 	if kick_cooldown > 0.0:
 		pass_requested = false
@@ -168,7 +162,11 @@ func _update_team_ai(delta: float) -> void:
 
 
 func _update_player_control() -> void:
+	var raw := joystick_input
+	var world := _screen_input()
+	joystick_input = Vector2(world.x, world.z)
 	super()
+	joystick_input = raw
 	if selected_player == null or restart_kind != "":
 		return
 	var stick_direction := _screen_input()
@@ -178,6 +176,7 @@ func _update_player_control() -> void:
 		var approach := ball.global_position - selected_player.global_position
 		approach.y = 0.0
 		selected_player.move_direction = _constrain_player_direction(selected_player, approach.normalized() + _get_player_separation(selected_player) * 1.5)
+		_try_assisted_tackle()
 		_try_assisted_tackle()
 	elif not has_manual_direction and not possession_known:
 		var nearest_home := _closest_outfield_player(home_players)
