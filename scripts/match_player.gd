@@ -1,4 +1,5 @@
 extends CharacterBody3D
+class_name MatchPlayer
 ## Lightweight footballer body used by the prototype match.
 @export var move_speed: float = 6.2
 @export var acceleration: float = 18.0
