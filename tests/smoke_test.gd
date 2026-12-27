@@ -73,6 +73,22 @@ func _run_smoke_test() -> void:
 		_fail("A directional pass must select the teammate in the aimed direction.")
 		return
 
+	# A charged assisted pass must hand control to its receiver, who runs to meet the ball.
+	match_scene.aim = Vector3(0.0, 0.0, 1.0)
+	match_scene.power = 0.4
+	match_scene._pass_ball()
+	if match_scene.receiver_player != match_scene.home_players[8] or match_scene.selected_player != match_scene.home_players[8]:
+		_fail("An assisted pass must select its intended teammate as the receiver.")
+		return
+	match_scene.receiver_player.global_position = Vector3(0.0, 0.0, 10.0)
+	match_ball_body.global_position = Vector3(0.0, 0.45, 3.0)
+	match_ball_body.linear_velocity = Vector3(0.0, 0.0, 8.0)
+	match_scene.receive_timer = 4.0
+	match_scene._update_receiving(1.0 / 60.0)
+	if match_scene.receiver_player.move_direction.dot(Vector3.FORWARD) < 0.5:
+		_fail("The selected receiver must move to meet an incoming pass.")
+		return
+
 	# With no stick input, the selected nearest player should automatically contest a loose ball.
 	match_scene.selected_player.global_position = Vector3(8.0, 0.0, 8.0)
 	match_scene.home_players[8].global_position = Vector3(30.0, 0.0, 30.0)
