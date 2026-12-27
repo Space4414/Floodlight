@@ -29,6 +29,8 @@ var down_time: float = 0.0
 var down_duration: float = 1.0
 var fall_axis := Vector3.RIGHT
 var dive_side: float = 1.0
+var gait_weight: float = 0.0
+var idle_phase: float = 0.0
 
 const MODEL_SCALE := 1.15
 # Overall game speed. Lower is slower and more deliberate.
@@ -252,37 +254,66 @@ func _pose(bone_name: String, x: float, z: float = 0.0) -> void:
 
 
 func _animate(delta: float, can_sprint: bool) -> void:
-	if model == null:
+	if model == null or body_skeleton == null:
 		return
 	body_skeleton.reset_bone_poses()
 	_tilt(Vector3.RIGHT, 0.0)
+
+	# Read movement in the player's facing space. This lets the same gait
+	# naturally handle forward running, backpedalling and lateral movement.
+	var local_velocity := global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var run := clampf(speed / 6.2, 0.0, 1.0)
-	gait_phase = fmod(gait_phase + delta * (2.0 + speed * 1.5), TAU * 4.0)
+	var movement := clampf(speed / 1.4, 0.0, 1.0)
+	gait_weight = move_toward(gait_weight, movement, delta * 5.5)
+	idle_phase = fmod(idle_phase + delta * 1.7, TAU)
+	var forward := clampf(-local_velocity.z / 6.5, -1.0, 1.0)
+	var lateral := clampf(local_velocity.x / 5.5, -1.0, 1.0)
+	var sprint_weight := clampf((speed - move_speed * PACE * 0.72) / 2.8, 0.0, 1.0) if can_sprint else 0.0
+	var cadence := lerpf(3.0, 8.8, clampf(speed / 8.5, 0.0, 1.0))
+	gait_phase = fmod(gait_phase + delta * cadence, TAU)
 	var swing := sin(gait_phase)
-	var stride := run * (1.0 if can_sprint else 0.7)
-	# Base layer: idle, jog or sprint, so kicks blend on top of the run.
-	_pose("ThighL", swing * stride)
-	_pose("ThighR", -swing * stride)
-	_pose("ShinL", -(0.15 + maxf(0.0, cos(gait_phase)) * 1.5) * run)
-	_pose("ShinR", -(0.15 + maxf(0.0, -cos(gait_phase)) * 1.5) * run)
-	_pose("ArmL", -swing * stride, -0.12)
-	_pose("ArmR", swing * stride, 0.12)
-	_pose("ForeL", 0.25 + run * 1.0)
-	_pose("ForeR", 0.25 + run * 1.0)
-	_pose("Spine", -run * (0.30 if can_sprint else 0.12))
-	var bob := absf(cos(gait_phase)) * 0.06 * run + sin(gait_phase) * 0.008 * (1.0 - run)
-	body_skeleton.set_bone_pose_position(0, Vector3(0, 0.93 + bob, 0))
-	if is_goalkeeper and run < 0.2:
-		_pose("ArmL", 0.5, -0.7)
-		_pose("ArmR", 0.5, 0.7)
-		_pose("ThighL", 0.35, -0.12)
-		_pose("ThighR", 0.35, 0.12)
-		_pose("ShinL", -0.6)
-		_pose("ShinR", -0.6)
-		body_skeleton.set_bone_pose_position(0, Vector3(0, 0.85, 0))
+	var lift := maxf(0.0, cos(gait_phase))
+	var stride := gait_weight * lerpf(0.58, 1.0, sprint_weight)
+	var direction_sign := -1.0 if forward < -0.12 else 1.0
+	var side_step := absf(lateral) * gait_weight
+
+	# Locomotion layer: different stride length and posture for walk, jog,
+	# sprint and reverse movement, with lateral footwork for jockeying.
+	var left_swing := swing * stride * direction_sign + lateral * 0.22 * gait_weight
+	var right_swing := -swing * stride * direction_sign + lateral * 0.22 * gait_weight
+	_pose("ThighL", left_swing)
+	_pose("ThighR", right_swing)
+	_pose("ShinL", -(0.12 + maxf(0.0, lift * direction_sign) * 1.35) * gait_weight)
+	_pose("ShinR", -(0.12 + maxf(0.0, -lift * direction_sign) * 1.35) * gait_weight)
+	_pose("ArmL", -left_swing * 0.82 - lateral * 0.12, -0.10 - side_step * 0.12)
+	_pose("ArmR", -right_swing * 0.82 - lateral * 0.12, 0.10 - side_step * 0.12)
+	_pose("ForeL", 0.18 + gait_weight * 0.62)
+	_pose("ForeR", 0.18 + gait_weight * 0.62)
+
+	# Lean into acceleration and turns. The head counterbalances the torso
+	# slightly to keep the silhouette readable from the broadcast camera.
+	var forward_lean := clampf(forward, -0.45, 1.0) * (0.10 + sprint_weight * 0.22)
+	var side_lean := -lateral * 0.16 * gait_weight
+	_pose("Spine", -forward_lean, side_lean)
+	_pose("Head", forward_lean * 0.22, -side_lean * 0.35)
+	var bob := absf(cos(gait_phase * 2.0)) * 0.045 * gait_weight
+	var breathing := sin(idle_phase) * 0.012 * (1.0 - gait_weight)
+	body_skeleton.set_bone_pose_position(0, Vector3(0.0, 0.93 + bob + breathing, 0.0))
+
+	# Goalkeepers hold a compact ready stance while stationary, but use the
+	# same locomotion layer when moving across the goal.
+	if is_goalkeeper and speed < 1.0:
+		var ready_bob := sin(idle_phase * 1.8) * 0.018
+		_pose("ArmL", 0.42 + ready_bob, -0.62)
+		_pose("ArmR", 0.42 + ready_bob, 0.62)
+		_pose("ThighL", 0.28, -0.10)
+		_pose("ThighR", 0.28, 0.10)
+		_pose("ShinL", -0.52)
+		_pose("ShinR", -0.52)
+		body_skeleton.set_bone_pose_position(0, Vector3(0.0, 0.87 + ready_bob, 0.0))
+
 	if action_time <= 0.0:
-		animation_action = "sprint" if can_sprint and run > 0.1 else ("jog" if run > 0.1 else "idle")
+		animation_action = "sprint" if sprint_weight > 0.5 else ("jog" if gait_weight > 0.15 else "idle")
 		return
 	action_time = maxf(0.0, action_time - delta)
 	_animate_action(1.0 - action_time / action_duration)
@@ -291,23 +322,33 @@ func _animate(delta: float, can_sprint: bool) -> void:
 func _animate_action(t: float) -> void:
 	var arc := sin(t * PI)
 	match animation_action:
-		"pass", "shoot":
-			var force := 1.0 if animation_action == "shoot" else 0.6
-			var hip := lerpf(0.0, -0.9, t / 0.15) if t < 0.15 else (lerpf(-0.9, 1.6, (t - 0.15) / 0.35) if t < 0.5 else lerpf(1.6, 0.0, (t - 0.5) / 0.5))
+		"pass", "shoot", "lob_pass", "through_pass", "lob_through", "volley":
+			var is_shot := animation_action == "shoot" or animation_action == "volley"
+			var force := 1.0 if is_shot else 0.62
+			var lift := 0.42 if animation_action == "lob_pass" or animation_action == "lob_through" or animation_action == "volley" else 0.0
+			var backswing := smoothstep(0.0, 0.34, t)
+			var follow_through := 1.0 - smoothstep(0.34, 1.0, t)
+			var hip := lerpf(-0.82, 1.55 + lift, backswing) * follow_through
 			_pose("ThighR", hip * force)
-			_pose("ShinR", -1.4 * force * clampf(1.0 - t / 0.45, 0.0, 1.0))
-			_pose("ThighL", 0.0)
-			_pose("ShinL", -0.2 * arc)
-			_pose("Spine", 0.2 * arc * force - 0.1)
-			_pose("ArmL", 0.9 * arc, -0.9 * arc)
-			_pose("ArmR", -0.8 * arc, 0.5 * arc)
-		"trap":
-			_pose("ThighR", 0.7 * arc, 0.2 * arc)
-			_pose("ShinR", -0.8 * arc)
+			_pose("ShinR", -1.25 * force * follow_through)
+			_pose("ThighL", -0.12 * arc)
+			_pose("ShinL", -0.22 * arc)
+			_pose("Spine", 0.16 * arc * force - 0.08, -0.12 * arc)
+			_pose("ArmL", 0.82 * arc, -0.82 * arc)
+			_pose("ArmR", -0.72 * arc, 0.42 * arc)
+		"trap", "first_touch", "receive":
+			var cushion := sin(t * PI)
+			_pose("ThighR", 0.58 * cushion, 0.12 * cushion)
+			_pose("ShinR", -0.92 * cushion)
+			_pose("Spine", -0.12 * cushion)
+			_pose("ArmL", 0.28 * cushion, -0.32 * cushion)
+			_pose("ArmR", 0.28 * cushion, 0.32 * cushion)
 		"tackle":
 			_pose("ThighR", 1.1 * arc)
 			_pose("ShinR", -0.2)
 			_pose("Spine", -0.4 * arc)
+			_pose("ArmL", 0.55 * arc, -0.55 * arc)
+			_pose("ArmR", 0.55 * arc, 0.55 * arc)
 		"slide":
 			var low := minf(1.0, arc * 1.8)
 			_tilt(Vector3.RIGHT, 1.15 * low)
@@ -324,3 +365,10 @@ func _animate_action(t: float) -> void:
 			_pose("ArmR", 0.0, 2.9 * stretch)
 			_pose("ThighL", 0.0, -0.3 * stretch)
 			_pose("ThighR", 0.0, 0.3 * stretch)
+		"shield":
+			var brace := sin(t * PI)
+			_pose("Spine", -0.32 * brace)
+			_pose("ThighL", 0.24 * brace, -0.18)
+			_pose("ThighR", 0.24 * brace, 0.18)
+			_pose("ArmL", 0.42 * brace, -0.8 * brace)
+			_pose("ArmR", 0.42 * brace, 0.8 * brace)
