@@ -71,6 +71,8 @@ func _build() -> void:
 		if source_root == null:
 			source_root = source_scene
 		var source_skeleton_path: NodePath = source_root.get_path_to(source_skeleton)
+		if imported_clips == 0:
+			print("DEBUG source player root=%s skeleton=%s target skeleton=%s" % [source_player.root_node, source_skeleton_path, target_skeleton_path])
 
 		var source_names := _path_names(source_skeleton_path)
 		var target_names := _path_names(target_skeleton_path)
@@ -81,6 +83,8 @@ func _build() -> void:
 			var clip := source_animation.duplicate(true) as Animation
 			for track_index in clip.get_track_count():
 				var old_path: NodePath = clip.track_get_path(track_index)
+				if imported_clips == 0 and track_index < 12:
+					print("DEBUG track[%d]=%s names=%s subnames=%d" % [track_index, old_path, _path_names(old_path), old_path.get_subname_count()])
 				var new_path := _retarget_path(old_path, source_names, target_names, source_skeleton.name)
 				if new_path != old_path:
 					clip.track_set_path(track_index, new_path)
