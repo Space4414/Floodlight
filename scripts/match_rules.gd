@@ -230,11 +230,6 @@ func _update_player_control() -> void:
 	var has_manual_direction := stick_direction.length() > 0.12
 	tackle_assist_timer = maxf(0.0, tackle_assist_timer - get_physics_process_delta_time())
 	if tackle_assist_timer > 0.0 and tackle_assist_target != null and is_instance_valid(tackle_assist_target):
-		var approach := _flat(ball.global_position - selected_player.global_position)
-		selected_player.move_direction = _constrain_player_direction(selected_player, approach.normalized() + _get_player_separation(selected_player) * 1.5)
-		_try_assisted_tackle()
-	tackle_assist_timer = maxf(0.0, tackle_assist_timer - get_physics_process_delta_time())
-	if tackle_assist_timer > 0.0 and tackle_assist_target != null and is_instance_valid(tackle_assist_target):
 		var approach := ball.global_position - selected_player.global_position
 		approach.y = 0.0
 		selected_player.move_direction = _constrain_player_direction(selected_player, approach.normalized() + _get_player_separation(selected_player) * 1.5)
