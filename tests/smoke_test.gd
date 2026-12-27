@@ -214,6 +214,32 @@ func _run_smoke_test() -> void:
 		_fail("Shot did not curl back: %s %s" % [start_x, match_ball_body.linear_velocity.x])
 		return
 
+	# Flicking up on Pass and Through must select the lofted kicks.
+	var pads = match_scene.touch_controls
+	match_scene._reset_positions()
+	await physics_frame
+	for entry in [["PASS", "LOB"], ["THROUGH", "LOB THRU"], ["SHOOT", "chip"]]:
+		pads.set_defending_state(false)
+		var pad: Control = pads._buttons[entry[0]]
+		var centre: Vector2 = pad.position + pad.size * 0.5
+		pads._touch(1, centre, true)
+		pads._drag(1, centre + Vector2(0, -90))
+		if match_scene.charging != entry[1]:
+			_fail("Flicking up on %s gave %s" % [entry[0], match_scene.charging])
+			return
+		pads._touch(1, centre + Vector2(0, -90), false)
+	# The editor must move a button, then restore it.
+	pads.open_editor()
+	var start: Vector2 = pads._buttons["PASS"].position
+	pads._touch(2, start + pads._buttons["PASS"].size * 0.5, true)
+	pads._drag(2, Vector2(600, 400))
+	pads._touch(2, Vector2(600, 400), false)
+	if pads._buttons["PASS"].position.distance_to(start) < 50.0:
+		_fail("Layout editor did not move the button.")
+		return
+	pads.reset_layout()
+	pads.close_editor()
+
 	# Lofted and through passes must reach the intended team-mate.
 	for kind in ["THROUGH", "LOB", "LOB THRU"]:
 		match_scene._reset_positions()
