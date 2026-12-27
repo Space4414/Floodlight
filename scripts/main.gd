@@ -203,6 +203,8 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 	for index in range(positions.size()):
 		var player := MatchPlayer.new()
 		player.name = "Player_%02d" % (index + 1)
+		player.collision_layer = 1
+		player.collision_mask = 5
 		player.position = Vector3(positions[index].x, 0.0, positions[index].y)
 		player.is_home_team = is_home
 		player.is_goalkeeper = index == 0
@@ -231,7 +233,7 @@ func _create_ball() -> void:
 	ball.linear_damp = 0.12
 	ball.angular_damp = 0.08
 	ball.continuous_cd = true
-	ball.collision_mask = 3
+	ball.collision_mask = 7
 	var ball_physics := PhysicsMaterial.new()
 	ball_physics.friction = 0.38
 	ball_physics.bounce = 0.24
@@ -491,7 +493,8 @@ func _attempt_press_tackle(carrier: MatchPlayer) -> void:
 		return
 	selected_player.play_action("tackle", 0.52)
 	if carrier != null and is_instance_valid(carrier):
-		carrier.play_action("impact", 0.34)
+		var knock_direction := (carrier.global_position - selected_player.global_position).normalized()
+		carrier.start_ragdoll(knock_direction * 3.0 + Vector3.UP * 1.2, 1.0)
 	_claim_ball_for_selected(carrier)
 
 
@@ -565,6 +568,8 @@ func _update_goalkeeper_save(keeper: MatchPlayer, is_home: bool, delta: float) -
 		return
 	if keeper.global_position.distance_to(ball.global_position) > 1.65:
 		return
+	var dive_direction := Vector3(ball.global_position.x - keeper.global_position.x, 0.0, 0.0)
+	keeper.play_dive(dive_direction)
 	var clear_direction := Vector3(0.0, 0.22, 1.0 if is_home else -1.0)
 	clear_direction.x = signf(ball.global_position.x - keeper.global_position.x) * 0.7
 	ball.apply_central_impulse(clear_direction.normalized() * 6.8)

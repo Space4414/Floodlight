@@ -29,6 +29,21 @@ var shirt_material: Material
 var shorts_material: Material
 var skin_material: Material
 var boot_material: Material
+var root_collision_shape: CollisionShape3D
+var ragdoll_simulator: PhysicalBoneSimulator3D
+var ragdoll_bodies: Dictionary = {}
+var is_ragdolled: bool = false
+var ragdoll_time_remaining: float = 0.0
+var ragdoll_recovery_velocity: Vector3 = Vector3.ZERO
+var previous_horizontal_velocity: Vector3 = Vector3.ZERO
+var dive_side: float = 1.0
+
+
+func _ready() -> void:
+	for child in get_children():
+		if child is CollisionShape3D:
+			root_collision_shape = child as CollisionShape3D
+			break
 
 
 func build_humanoid(team_material: Material) -> void:
@@ -154,7 +169,123 @@ func play_action(action: String, duration: float = 0.42) -> void:
 	action_time = action_duration
 
 
+func play_dive(direction: Vector3) -> void:
+	dive_side = signf(direction.x) if absf(direction.x) > 0.08 else 1.0
+	velocity.x += dive_side * 2.2
+	play_action("dive", 0.64)
+
+
+func start_ragdoll(impulse: Vector3, duration: float = 0.95) -> void:
+	if is_ragdolled or body_skeleton == null:
+		return
+	is_ragdolled = true
+	ragdoll_time_remaining = maxf(0.55, duration)
+	ragdoll_recovery_velocity = Vector3(impulse.x, 0.0, impulse.z) * 0.12
+	move_direction = Vector3.ZERO
+	sprinting = false
+	velocity = Vector3.ZERO
+	if root_collision_shape != null:
+		root_collision_shape.set_deferred("disabled", true)
+	_create_ragdoll_simulator()
+	call_deferred("_begin_ragdoll_simulation", impulse)
+
+
+func _create_ragdoll_simulator() -> void:
+	ragdoll_bodies.clear()
+	ragdoll_simulator = PhysicalBoneSimulator3D.new()
+	ragdoll_simulator.name = "RagdollSimulator"
+	ragdoll_simulator.active = true
+	body_skeleton.add_child(ragdoll_simulator)
+	_add_ragdoll_capsule("Pelvis", 2, 3.8, 0.34, 0.17, Vector3.ZERO)
+	_add_ragdoll_capsule("Spine", 2, 2.6, 0.58, 0.19, Vector3(0, 0.12, 0))
+	_add_ragdoll_sphere("Head", 2, 0.8, 0.16, Vector3(0, 0.03, 0))
+	_add_ragdoll_capsule("ShoulderL", 2, 0.75, 0.34, 0.075, Vector3(-0.14, -0.02, 0), Vector3(0, 0, PI * 0.5))
+	_add_ragdoll_capsule("ElbowL", 3, 0.48, 0.29, 0.06, Vector3(-0.12, -0.01, 0), Vector3(0, 0, PI * 0.5))
+	_add_ragdoll_sphere("HandL", 2, 0.18, 0.07, Vector3.ZERO)
+	_add_ragdoll_capsule("ShoulderR", 2, 0.75, 0.34, 0.075, Vector3(0.14, -0.02, 0), Vector3(0, 0, -PI * 0.5))
+	_add_ragdoll_capsule("ElbowR", 3, 0.48, 0.29, 0.06, Vector3(0.12, -0.01, 0), Vector3(0, 0, -PI * 0.5))
+	_add_ragdoll_sphere("HandR", 2, 0.18, 0.07, Vector3.ZERO)
+	_add_ragdoll_capsule("HipL", 2, 1.35, 0.42, 0.105, Vector3(0, -0.20, 0))
+	_add_ragdoll_capsule("KneeL", 3, 0.82, 0.39, 0.078, Vector3(0, -0.19, 0))
+	_add_ragdoll_sphere("AnkleL", 3, 0.20, 0.07, Vector3.ZERO)
+	_add_ragdoll_box("FootL", 2, 0.22, Vector3(0.17, 0.10, 0.28), Vector3(0, -0.025, -0.08))
+	_add_ragdoll_capsule("HipR", 2, 1.35, 0.42, 0.105, Vector3(0, -0.20, 0))
+	_add_ragdoll_capsule("KneeR", 3, 0.82, 0.39, 0.078, Vector3(0, -0.19, 0))
+	_add_ragdoll_sphere("AnkleR", 3, 0.20, 0.07, Vector3.ZERO)
+	_add_ragdoll_box("FootR", 2, 0.22, Vector3(0.17, 0.10, 0.28), Vector3(0, -0.025, -0.08))
+
+
+func _add_ragdoll_body(bone_name: String, joint_type: int, body_mass: float, shape: Shape3D, offset: Vector3, shape_rotation: Vector3 = Vector3.ZERO) -> void:
+	var physical_bone := PhysicalBone3D.new()
+	physical_bone.name = "Physical Bone " + bone_name
+	physical_bone.set("bone_name", bone_name)
+	physical_bone.joint_type = joint_type
+	physical_bone.mass = body_mass
+	physical_bone.friction = 0.82
+	physical_bone.bounce = 0.0
+	physical_bone.linear_damp = 1.8
+	physical_bone.angular_damp = 3.0
+	physical_bone.can_sleep = false
+	physical_bone.collision_layer = 4
+	physical_bone.collision_mask = 1
+	ragdoll_simulator.add_child(physical_bone)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = offset
+	collision.rotation = shape_rotation
+	physical_bone.add_child(collision)
+	ragdoll_bodies[bone_name] = physical_bone
+
+
+func _add_ragdoll_capsule(bone_name: String, joint_type: int, body_mass: float, height: float, radius: float, offset: Vector3, shape_rotation: Vector3 = Vector3.ZERO) -> void:
+	var shape := CapsuleShape3D.new()
+	shape.height = height
+	shape.radius = radius
+	_add_ragdoll_body(bone_name, joint_type, body_mass, shape, offset, shape_rotation)
+
+
+func _add_ragdoll_sphere(bone_name: String, joint_type: int, body_mass: float, radius: float, offset: Vector3) -> void:
+	var shape := SphereShape3D.new()
+	shape.radius = radius
+	_add_ragdoll_body(bone_name, joint_type, body_mass, shape, offset)
+
+
+func _add_ragdoll_box(bone_name: String, joint_type: int, body_mass: float, size: Vector3, offset: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	_add_ragdoll_body(bone_name, joint_type, body_mass, shape, offset)
+
+
+func _begin_ragdoll_simulation(impulse: Vector3) -> void:
+	if not is_instance_valid(ragdoll_simulator):
+		return
+	ragdoll_simulator.physical_bones_start_simulation()
+	await get_tree().physics_frame
+	var torso := ragdoll_bodies.get("Spine") as PhysicalBone3D
+	if torso != null and torso.get_bone_id() >= 0:
+		torso.apply_central_impulse(impulse)
+
+
+func _finish_ragdoll() -> void:
+	if ragdoll_simulator != null and is_instance_valid(ragdoll_simulator):
+		ragdoll_simulator.physical_bones_stop_simulation()
+		ragdoll_simulator.queue_free()
+	ragdoll_simulator = null
+	ragdoll_bodies.clear()
+	is_ragdolled = false
+	if root_collision_shape != null:
+		root_collision_shape.set_deferred("disabled", false)
+	body_skeleton.reset_bone_poses()
+	velocity = ragdoll_recovery_velocity
+	play_action("get_up", 0.58)
+
+
 func _physics_process(delta: float) -> void:
+	if is_ragdolled:
+		ragdoll_time_remaining -= delta
+		if ragdoll_time_remaining <= 0.0:
+			_finish_ragdoll()
+		return
 	var desired := move_direction
 	desired.y = 0.0
 	if desired.length_squared() > 1.0:
@@ -186,14 +317,20 @@ func _update_collision_reactions(delta: float) -> void:
 		return
 	for index in get_slide_collision_count():
 		var collision := get_slide_collision(index)
-		if collision.get_collider() is MatchPlayer and Vector2(velocity.x, velocity.z).length() > 2.2:
-			play_action("impact", 0.30)
-			impact_cooldown = 0.55
+		var other := collision.get_collider() as MatchPlayer
+		if other == null or other.is_ragdolled:
+			continue
+		var impact_speed := (velocity - other.velocity).length()
+		if impact_speed > 4.0:
+			var away_from_attacker := -collision.get_normal()
+			var impulse := away_from_attacker * clampf(impact_speed * 0.52, 1.8, 4.2) + Vector3.UP * 1.0
+			other.start_ragdoll(impulse, 0.92)
+			impact_cooldown = 0.68
 			return
 
 
 func _update_humanoid_animation(delta: float, can_sprint: bool) -> void:
-	if body_skeleton == null:
+	if body_skeleton == null or is_ragdolled:
 		return
 	for bone_index in body_skeleton.get_bone_count():
 		body_skeleton.set_bone_pose_rotation(bone_index, Quaternion())
@@ -233,7 +370,11 @@ func _update_humanoid_animation(delta: float, can_sprint: bool) -> void:
 	_pose("ElbowR", Vector3.RIGHT, -0.12 - maxf(0.0, -right_cycle) * 0.22)
 	var local_velocity := global_transform.basis.inverse() * Vector3(velocity.x, 0, velocity.z)
 	var forward_lean := clampf(local_velocity.z * 0.026, -0.20, 0.16)
-	var side_lean := clampf(-local_velocity.x * 0.025, -0.16, 0.16)
+	var horizontal_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var lateral_acceleration := (horizontal_velocity - previous_horizontal_velocity) / maxf(delta, 0.001)
+	previous_horizontal_velocity = horizontal_velocity
+	var balance_lean := clampf(-lateral_acceleration.x * 0.018, -0.18, 0.18)
+	var side_lean := clampf(-local_velocity.x * 0.025 + balance_lean, -0.22, 0.22)
 	_pose("Spine", Vector3.RIGHT, forward_lean + (0.025 * sin(gait_phase * 2.0) if not moving else 0.0))
 	_pose("Spine", Vector3.FORWARD, side_lean)
 	_pose("Head", Vector3.FORWARD, -side_lean * 0.35)
@@ -267,6 +408,21 @@ func _animate_action() -> void:
 		_pose("Spine", Vector3.RIGHT, -0.24 * swing)
 		_pose("ShoulderL", Vector3.RIGHT, 0.52 * swing)
 		_pose("ShoulderR", Vector3.RIGHT, 0.52 * swing)
+	elif animation_action == "dive":
+		_pose("Spine", Vector3.FORWARD, dive_side * 0.72 * swing)
+		_pose("Spine", Vector3.RIGHT, -0.16 * swing)
+		_pose("ShoulderL", Vector3.RIGHT, -0.48 * swing)
+		_pose("ShoulderR", Vector3.RIGHT, -0.48 * swing)
+		_pose("ShoulderL", Vector3.FORWARD, dive_side * 0.65 * swing)
+		_pose("ShoulderR", Vector3.FORWARD, dive_side * 0.65 * swing)
+		_pose("HipL", Vector3.FORWARD, -dive_side * 0.22 * swing)
+		_pose("HipR", Vector3.FORWARD, -dive_side * 0.22 * swing)
+	elif animation_action == "get_up":
+		_pose("Spine", Vector3.RIGHT, -0.38 * swing)
+		_pose("ShoulderL", Vector3.RIGHT, 0.48 * swing)
+		_pose("ShoulderR", Vector3.RIGHT, 0.48 * swing)
+		_pose("HipL", Vector3.RIGHT, 0.28 * swing)
+		_pose("HipR", Vector3.RIGHT, 0.28 * swing)
 
 
 func _pose(bone_name: String, axis: Vector3, angle: float) -> void:
