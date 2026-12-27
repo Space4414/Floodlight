@@ -195,6 +195,25 @@ func _run_smoke_test() -> void:
 		_fail("Camera height slider is missing from the touch controls.")
 		return
 
+	# A shot with the stick held to a corner must bend in flight.
+	match_scene._reset_positions()
+	await physics_frame
+	match_scene._select_player(9)
+	match_ball_body.global_position = Vector3(0, 0.15, 30)
+	match_scene.ball_owner = null
+	match_ball_body.freeze = false
+	match_scene.joystick_input = Vector2(0, -1)
+	match_scene.power = 0.8
+	match_scene._shoot_ball()
+	await physics_frame
+	var start_x := match_ball_body.linear_velocity.x
+	for i in 20:
+		await physics_frame
+	match_scene.joystick_input = Vector2.ZERO
+	if not (start_x - match_ball_body.linear_velocity.x) * signf(start_x) > 0.5:
+		_fail("Shot did not curl back: %s %s" % [start_x, match_ball_body.linear_velocity.x])
+		return
+
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 59), false, "CORNER", true], [Vector3(20, 0.2, 59), true, "GOAL KICK", false],
 			[Vector3(-20, 0.2, -59), true, "CORNER", false], [Vector3(-20, 0.2, -59), false, "GOAL KICK", true],
