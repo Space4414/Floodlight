@@ -455,10 +455,6 @@ func _update_guides() -> void:
 		_draw_line(shot_line, _shot_target())
 
 
-var tackle_assist_timer := 0.0
-var tackle_assist_target: MatchPlayer
-
-
 func _start_tackle_assist() -> void:
 	if selected_player == null:
 		return
