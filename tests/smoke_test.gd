@@ -55,6 +55,17 @@ func _run_smoke_test() -> void:
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
+	var humanoid_skeleton := controlled_player.get_node_or_null("HumanoidSkeleton") as Skeleton3D
+	if humanoid_skeleton == null or humanoid_skeleton.get_bone_count() < 18:
+		_fail("Players must have a complete articulated humanoid skeleton.")
+		return
+	if controlled_player.get_node_or_null("HumanoidSkeleton/HeadMeshAttachment/HeadMesh") == null:
+		_fail("Humanoid head mesh is missing from the skeleton.")
+		return
+	controlled_player.play_action("shoot", 0.48)
+	if controlled_player.animation_action != "shoot":
+		_fail("Player action animation trigger is missing.")
+		return
 	if typeof(controlled_player.get("sprinting")) != TYPE_BOOL or controlled_player.get("stamina") == null:
 		_fail("Player sprint and stamina controls are missing.")
 		return

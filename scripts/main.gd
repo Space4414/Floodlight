@@ -215,15 +215,7 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 		shape_node.shape = capsule_shape
 		shape_node.position.y = PLAYER_HEIGHT * 0.5
 		player.add_child(shape_node)
-		var visual_mesh := CapsuleMesh.new()
-		visual_mesh.radius = PLAYER_RADIUS
-		visual_mesh.height = PLAYER_HEIGHT
-		var visual := MeshInstance3D.new()
-		visual.name = "Visual"
-		visual.mesh = visual_mesh
-		visual.material_override = material
-		visual.position.y = PLAYER_HEIGHT * 0.5
-		player.add_child(visual)
+		player.build_humanoid(material)
 		team.add_child(player)
 		if is_home:
 			home_players.append(player)
@@ -456,6 +448,7 @@ func _update_ai_ball_play(delta: float) -> void:
 	if not owner.is_home_team:
 		var goal_distance := absf(ball.global_position.z + FIELD_HALF_LENGTH)
 		if goal_distance < 29.0 and ai_shot_cooldown <= 0.0:
+			owner.play_action("shoot", 0.48)
 			var shot_target := Vector3(clampf(-ball.global_position.x * 0.15, -2.5, 2.5), 1.15, -FIELD_HALF_LENGTH - 2.0)
 			var shot_direction := (shot_target - ball.global_position).normalized()
 			ball.apply_central_impulse(shot_direction * 12.5 + Vector3.UP * 1.4)
@@ -496,6 +489,9 @@ func _attempt_press_tackle(carrier: MatchPlayer) -> void:
 	to_ball.y = 0.0
 	if to_ball.length() > 2.0:
 		return
+	selected_player.play_action("tackle", 0.52)
+	if carrier != null and is_instance_valid(carrier):
+		carrier.play_action("impact", 0.34)
 	_claim_ball_for_selected(carrier)
 
 

@@ -366,6 +366,9 @@ func _pass_ball() -> void:
 	var mate: MatchPlayer = plan.receiver
 	var offset := _flat(plan.target - ball.global_position)
 	var speed := clampf(9.0 + offset.length() * 0.6, 12.0, 29.0) * lerpf(0.9, 1.2, power)
+	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
+	if kicker != null:
+		kicker.play_action("pass", 0.38)
 	_kick(offset.normalized() * speed + Vector3.UP * (0.6 + maxf(0.0, power - 0.7) * 10.0))
 	if mate != null and mate.is_home_team and not mate.is_goalkeeper:
 		_select_player(home_players.find(mate))
@@ -375,6 +378,9 @@ func _pass_ball() -> void:
 
 func _shoot_ball() -> void:
 	var direction := _flat(_shot_target() - ball.global_position).normalized()
+	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
+	if kicker != null:
+		kicker.play_action("shoot", 0.48)
 	_kick(direction * lerpf(23.0, 34.0, power) + Vector3.UP * lerpf(2.0, 5.5, power))
 
 
