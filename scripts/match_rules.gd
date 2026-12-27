@@ -329,6 +329,17 @@ func _shoot_ball() -> void:
 
 
 
+func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
+
+
+func _kick(velocity: Vector3) -> void:
+	ball.apply_central_impulse((velocity - ball.linear_velocity) * ball.mass)
+	last_touch_home = selected_player.is_home_team
+	kick_cooldown = 0.35
+	power = 0.4
+
+
 func _track_last_touch() -> void:
 	var player := _closest_player_to_ball()
 	if player != null:
