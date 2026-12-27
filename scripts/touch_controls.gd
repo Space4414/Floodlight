@@ -3,6 +3,8 @@ extends CanvasLayer
 signal joystick_changed(direction: Vector2)
 signal pass_pressed
 signal shoot_pressed
+signal pass_released
+signal shoot_released
 signal switch_pressed
 signal press_changed(held: bool)
 signal tackle_pressed
@@ -20,6 +22,7 @@ var _root: Control
 var _buttons := {}
 var _held := {}
 var _defending := false
+var _power: ColorRect
 
 
 func _ready() -> void:
@@ -40,6 +43,10 @@ func _ready() -> void:
 		label.add_theme_font_size_override("font_size", 18 if entry[0] == "RESET" else 28)
 		button.add_child(label)
 		_buttons[entry[0]] = button
+	_power = ColorRect.new()
+	_power.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_power.visible = false
+	_root.add_child(_power)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_show_defending()
@@ -111,6 +118,10 @@ func _touch(finger: int, at: Vector2, down: bool) -> void:
 				press_changed.emit(false)
 			elif released.name == "SPRINT":
 				sprint_changed.emit(false)
+			elif released.name == "PASS":
+				pass_released.emit()
+			elif released.name == "SHOOT":
+				shoot_released.emit()
 			_held.erase(finger)
 		return
 	for key in _buttons:
@@ -141,3 +152,12 @@ func _set_stick(at: Vector2) -> void:
 
 func _move_knob() -> void:
 	_knob.position = _stick_origin + _stick_value * STICK_RADIUS - _knob.size * 0.5
+
+
+
+func show_power(amount: float) -> void:
+	_power.visible = amount >= 0.0
+	var s := get_viewport().get_visible_rect().size
+	_power.position = Vector2(s.x * 0.5 - 150.0, 90.0)
+	_power.size = Vector2(300.0 * maxf(amount, 0.03), 24.0)
+	_power.color = Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), maxf(amount, 0.0))
