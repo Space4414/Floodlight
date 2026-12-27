@@ -44,7 +44,7 @@ func _build() -> void:
 	var target_player := AnimationPlayer.new()
 	target_player.name = "FloodlightAnimationPlayer"
 	model.add_child(target_player)
-	target_player.root_node = NodePath(".")
+	target_player.root_node = NodePath("..")
 	var target_root := model
 	var target_skeleton_path: NodePath = target_root.get_path_to(target_skeleton)
 	var library := AnimationLibrary.new()
@@ -175,12 +175,27 @@ func _path_names(path: NodePath) -> PackedStringArray:
 func _retarget_path(path: NodePath, source_names: PackedStringArray, target_names: PackedStringArray, skeleton_name: String) -> NodePath:
 	var names := _path_names(path)
 	var replace_at := -1
-	# Imported Mixamo tracks may use either the complete path from the
-	# AnimationPlayer root or only the Skeleton3D node name.
-	for index in names.size():
-		if names[index] == skeleton_name:
-			replace_at = index
-			break
+	var matched_source_length := 0
+	# Prefer the complete source-skeleton path to avoid duplicating parent
+	# nodes when an imported track already contains the full hierarchy.
+	if source_names.size() > 0 and names.size() >= source_names.size():
+		for start in range(names.size() - source_names.size() + 1):
+			var matches := true
+			for offset in source_names.size():
+				if names[start + offset] != source_names[offset]:
+					matches = false
+					break
+			if matches:
+				replace_at = start
+				matched_source_length = source_names.size()
+				break
+	# Some FBX importers shorten the path to just Skeleton3D.
+	if replace_at < 0:
+		for index in names.size():
+			if names[index] == skeleton_name:
+				replace_at = index
+				matched_source_length = 1
+				break
 	if replace_at < 0:
 		return path
 	var rebuilt := PackedStringArray()
@@ -188,7 +203,7 @@ func _retarget_path(path: NodePath, source_names: PackedStringArray, target_name
 		rebuilt.append(names[index])
 	for name in target_names:
 		rebuilt.append(name)
-	for index in range(replace_at + 1, names.size()):
+	for index in range(replace_at + matched_source_length, names.size()):
 		rebuilt.append(names[index])
 	var result := "/".join(rebuilt)
 	for index in path.get_subname_count():
