@@ -110,6 +110,35 @@ func _run_smoke_test() -> void:
 		return
 	sprint_test_player.sprinting = false
 
+	# Winning a tackle must immediately establish visible, moving possession.
+	match_scene.selected_player = match_scene.home_players[8]
+	match_scene.selected_player.global_position = Vector3.ZERO
+	match_scene.selected_player.move_direction = Vector3(0.0, 0.0, 1.0)
+	var tackled_opponent: MatchPlayer = match_scene.away_players[8]
+	tackled_opponent.global_position = Vector3(0.0, 0.0, 1.0)
+	match_ball_body.global_position = Vector3(0.0, 0.45, 0.8)
+	match_ball_body.linear_velocity = Vector3.ZERO
+	match_scene._claim_ball_for_selected(tackled_opponent)
+	if not match_scene.possession_known or not match_scene.home_possession:
+		_fail("A successful tackle must immediately transfer possession to the home player.")
+		return
+	if match_ball_body.global_position.distance_to(match_scene.selected_player.global_position) > 1.2:
+		_fail("A successful tackle must bring the ball under the tackler's control.")
+		return
+	if tackled_opponent.move_direction.length() > 0.5:
+		_fail("A tackled opponent must not freeze both players in place.")
+		return
+
+	# A moving player should pull the ball along instead of running away from it.
+	match_scene.selected_player.move_direction = Vector3(1.0, 0.0, 0.0)
+	match_ball_body.global_position = Vector3(0.0, 0.45, 0.0)
+	match_ball_body.linear_velocity = Vector3.ZERO
+	match_scene._update_dribble_control(0.45)
+	await physics_frame
+	if match_ball_body.global_position.distance_to(match_scene.selected_player.global_position) > 1.85:
+		_fail("The ball must remain within dribbling distance when the player changes direction.")
+		return
+
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
 			[Vector3(-20, 0.2, -54), true, "CORNER", false], [Vector3(-20, 0.2, -54), false, "GOAL KICK", true],
