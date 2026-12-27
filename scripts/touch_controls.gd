@@ -73,7 +73,7 @@ func _layout() -> void:
 	var centres := {
 		"SHOOT": Vector2(s.x - 130, s.y - 200), "PASS": Vector2(s.x - 325, s.y - 115),
 		"SWITCH": Vector2(s.x - 150, s.y - 400), "PRESS": Vector2(s.x - 325, s.y - 305),
-		"TACKLE": Vector2(s.x - 505, s.y - 110), "SPRINT": Vector2(s.x - 510, s.y - 305), "RESET": Vector2(s.x - 70, 70)}
+		"SPRINT": Vector2(s.x - 505, s.y - 110), "TACKLE": Vector2(s.x - 510, s.y - 305), "RESET": Vector2(s.x - 70, 70)}
 	for key in centres:
 		_buttons[key].position = centres[key] - _buttons[key].size * 0.5
 	_move_knob()
