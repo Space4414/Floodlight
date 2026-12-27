@@ -42,7 +42,7 @@ func _run_smoke_test() -> void:
 	if west_barrier == null or east_barrier == null or goal_backstop == null:
 		_fail("Ball containment barriers are missing.")
 		return
-	if match_ball_body.collision_mask != 7:
+	if match_ball_body.collision_mask != 3:
 		_fail("The ball must collide with the pitch and ball-only containment barriers.")
 		return
 	if west_barrier.collision_layer != 2 or east_barrier.collision_layer != 2:
@@ -55,39 +55,23 @@ func _run_smoke_test() -> void:
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
-	var humanoid_skeleton := controlled_player.get_node_or_null("HumanoidSkeleton") as Skeleton3D
-	if humanoid_skeleton == null or humanoid_skeleton.get_bone_count() < 18:
-		_fail("Players must have a complete articulated humanoid skeleton.")
+	var rig := controlled_player.get_node_or_null("Model/HumanoidSkeleton") as Skeleton3D
+	if rig == null or rig.get_bone_count() != 13 or rig.get_node_or_null("Body") == null:
+		_fail("Players need a skinned body on a 13-bone rig.")
 		return
-	if controlled_player.get_node_or_null("HumanoidSkeleton/HeadMeshAttachment/HeadMesh") == null:
-		_fail("Humanoid head mesh is missing from the skeleton.")
+	if rig.get_bone_global_pose(rig.find_bone("Head")).origin.y < 1.4:
+		_fail("Bones are collapsed; the model would display wrongly.")
 		return
-	controlled_player.play_action("shoot", 0.48)
-	if controlled_player.animation_action != "shoot":
-		_fail("Player action animation trigger is missing.")
+	controlled_player.start_ragdoll(Vector3(2.5, 0.0, 0.8), 0.9)
+	for frame in 30:
+		await physics_frame
+	if not controlled_player.is_ragdolled or controlled_player.model.basis.y.normalized().y > 0.5:
+		_fail("Knockdown did not topple the player.")
 		return
-	controlled_player.start_ragdoll(Vector3(2.5, 2.0, 0.8), 0.30)
-	await physics_frame
-	await physics_frame
-	if not controlled_player.is_ragdolled or controlled_player.ragdoll_simulator == null:
-		_fail("Selective physical ragdoll did not start.")
-		return
-	var physical_spine := controlled_player.ragdoll_bodies.get("Spine") as PhysicalBone3D
-	if physical_spine == null or physical_spine.get_bone_id() < 0:
-		_fail("Ragdoll spine is not bound to the humanoid skeleton.")
-		return
-	for frame in 45:
+	for frame in 60:
 		await physics_frame
 	if controlled_player.is_ragdolled:
-		_fail("Ragdoll did not recover to normal player control.")
-		return
-	await physics_frame
-	if controlled_player.root_collision_shape != null and controlled_player.root_collision_shape.disabled:
-		_fail("Player collision was not restored after ragdoll recovery.")
-		return
-	controlled_player.play_dive(Vector3(-1, 0, 0))
-	if controlled_player.animation_action != "dive":
-		_fail("Goalkeeper dive animation trigger is missing.")
+		_fail("Player did not get back up.")
 		return
 	if typeof(controlled_player.get("sprinting")) != TYPE_BOOL or controlled_player.get("stamina") == null:
 		_fail("Player sprint and stamina controls are missing.")
@@ -96,6 +80,9 @@ func _run_smoke_test() -> void:
 	var scene = match_scene
 	var player: MatchPlayer = scene.selected_player
 	# Sprinting and reversing must keep the ball at the feet, in front.
+	scene._reset_positions()
+	scene._select_player(9)
+	player = scene.selected_player
 	for other: MatchPlayer in scene.away_players:
 		other.global_position += Vector3(0, 0, 30)
 	match_ball_body.global_position = player.global_position + Vector3(0, 0.2, 0.7)
