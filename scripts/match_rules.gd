@@ -30,6 +30,7 @@ func _ready() -> void:
 	super()
 	# The ball never collides with bodies; control is decided in _update_possession.
 	ball.collision_layer = 0
+	ball.collision_mask = 3
 	for player: MatchPlayer in home_players + away_players:
 		player.collision_layer = 4
 		player.collision_mask = 5
@@ -100,13 +101,14 @@ func _update_possession(delta: float) -> void:
 		if lockout[player] <= 0.0:
 			lockout.erase(player)
 	if ball_owner == null:
+		_keeper_dives()
 		var best: MatchPlayer
 		var best_distance := INF
 		for player: MatchPlayer in home_players + away_players:
 			var reach := 1.6 if player.is_goalkeeper else (1.35 if player == receiver_player else 1.0)
 			var height := 2.3 if player.is_goalkeeper else 1.4
 			var distance := _dist(player, ball)
-			if not lockout.has(player) and distance < reach and distance < best_distance and ball.global_position.y < height:
+			if not lockout.has(player) and not player.is_ragdolled and distance < reach and distance < best_distance and ball.global_position.y < height:
 				best = player
 				best_distance = distance
 		if best != null:
@@ -115,10 +117,11 @@ func _update_possession(delta: float) -> void:
 		owned_time += delta
 		if steal_protect <= 0.0 and not ball_owner.is_goalkeeper:
 			for player: MatchPlayer in home_players + away_players:
-				if player.is_home_team == ball_owner.is_home_team or lockout.has(player) or _dist(player, ball) > 1.1:
+				if player.is_home_team == ball_owner.is_home_team or lockout.has(player) or player.is_ragdolled or _dist(player, ball) > 1.1:
 					continue
 				var rate := 2.5 if player == selected_player and press_held else 0.9
 				if randf() < rate * delta:
+					player.play_action("tackle", 0.45)
 					_give_ball(player)
 					break
 	possession_known = ball_owner != null
@@ -128,6 +131,8 @@ func _update_possession(delta: float) -> void:
 func _give_ball(player: MatchPlayer) -> void:
 	if ball_owner != null and ball_owner != player:
 		lockout[ball_owner] = 0.9
+	if ball.linear_velocity.length() > 8.0 and not player.is_goalkeeper:
+		player.play_action("trap", 0.25)
 	ball_owner = player
 	owned_time = 0.0
 	steal_protect = 0.8
@@ -136,6 +141,18 @@ func _give_ball(player: MatchPlayer) -> void:
 	ball.freeze = true
 	if player.is_home_team and not player.is_goalkeeper and player != selected_player:
 		_select_player(home_players.find(player))
+
+
+func _keeper_dives() -> void:
+	var velocity := _flat(ball.linear_velocity)
+	if velocity.length() < 12.0:
+		return
+	for keeper: MatchPlayer in [home_players[0], away_players[0]]:
+		var offset := _flat(ball.global_position - keeper.global_position)
+		if keeper.animation_action != "dive" and offset.length() < 6.0 and velocity.dot(offset) < 0.0:
+			# Dive towards where the shot will pass the keeper.
+			var side := _flat(offset + velocity * 0.2)
+			keeper.play_dive(Vector3(side.x, 0.0, 0.0))
 
 
 func _carry_ball(delta: float) -> void:
@@ -214,12 +231,17 @@ func _tackle() -> void:
 	if ball_owner != null and ball_owner.is_home_team:
 		return
 	var to_ball := _flat(ball.global_position - selected_player.global_position)
-	if to_ball.length() > 3.0 or lockout.has(selected_player):
+	if to_ball.length() > 3.0 or lockout.has(selected_player) or selected_player.is_ragdolled:
 		return
 	selected_player.global_position += to_ball.limit_length(maxf(0.0, to_ball.length() - 0.7))
 	if ball_owner == null or (not ball_owner.is_goalkeeper and randf() < 0.75):
+		var carrier := ball_owner
+		selected_player.play_action("slide", 0.7)
 		_give_ball(selected_player)
+		if carrier != null and randf() < 0.5:
+			carrier.start_ragdoll(to_ball.normalized() * 3.0, 1.1)
 	else:
+		selected_player.play_action("slide", 0.7)
 		lockout[selected_player] = 0.8
 
 
@@ -546,6 +568,8 @@ func _update_goal_detection() -> void:
 
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	restart_kind = kind
+	for player: MatchPlayer in home_players + away_players:
+		player.reset_state()
 	receiver_player = null
 	ball_owner = null
 	charging = ""
@@ -651,4 +675,6 @@ func _reset_positions() -> void:
 	ball.freeze = false
 	last_touch_home = true
 	super()
+	for player: MatchPlayer in home_players + away_players:
+		player.reset_state()
 	_face_forward()
