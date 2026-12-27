@@ -193,15 +193,24 @@ func _physics_process(delta: float) -> void:
 	else:
 		stamina = minf(100.0, stamina + stamina_recovery_per_second * delta)
 	var target_velocity := desired * effective_speed
-	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * (1.25 if can_sprint else 1.0) * delta)
-	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
+	# Momentum: speed builds gradually, braking is quicker, sharp turns cost pace.
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var rate := acceleration * 0.65
+	if target_velocity.length() < flat.length() - 0.5:
+		rate = acceleration * 1.2
+	elif flat.length() > 3.0 and flat.angle_to(target_velocity) > 1.2:
+		rate = acceleration * 0.9
+		target_velocity *= 0.45
+	flat = flat.move_toward(target_velocity, rate * delta)
+	velocity.x = flat.x
+	velocity.z = flat.z
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	else:
 		velocity.y = 0.0
 	if desired.length_squared() > 0.01:
 		var target_angle := atan2(-desired.x, -desired.z)
-		rotation.y = rotate_toward(rotation.y, target_angle, turn_speed * delta)
+		rotation.y = rotate_toward(rotation.y, target_angle, turn_speed * lerpf(1.2, 0.65, clampf(flat.length() / 8.0, 0.0, 1.0)) * delta)
 	move_and_slide()
 	_animate(delta, can_sprint)
 

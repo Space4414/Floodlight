@@ -27,6 +27,8 @@ var lockout := {}
 var buffered := ""
 var difficulty := 1
 var loose_time := 0.0
+# Sideways bend and downward dip (m/s²) still acting on the ball in flight.
+var spin := Vector3.ZERO
 var menu: CanvasLayer
 var smart_switch_pending := false
 var camera_height := 31.0
@@ -195,6 +197,7 @@ func _physics_process(delta: float) -> void:
 		_update_team_ai(delta)
 		_update_receiving(delta)
 		_carry_ball(delta)
+		_apply_spin(delta)
 		_update_goal_detection()
 	_update_camera(delta)
 	_update_charge(delta)
@@ -257,7 +260,7 @@ func _update_possession(delta: float) -> void:
 				ball.linear_velocity = Vector3(wide * 10.0, 3.0, -ball.linear_velocity.z * 0.25)
 				lockout[best] = 0.6
 				last_touch_home = best.is_home_team
-			else:
+			elif not _heavy_touch(best):
 				_give_ball(best)
 	else:
 		owned_time += delta
@@ -279,6 +282,7 @@ func _give_ball(player: MatchPlayer) -> void:
 		lockout[ball_owner] = 0.9
 	if ball.linear_velocity.length() > 8.0 and not player.is_goalkeeper:
 		player.play_action("trap", 0.25)
+	spin = Vector3.ZERO
 	ball_owner = player
 	owned_time = 0.0
 	steal_protect = 0.8
@@ -296,12 +300,39 @@ func _give_ball(player: MatchPlayer) -> void:
 			_select_player(home_players.find(defender))
 
 
+# Fast balls can bounce off the foot, more so when not facing them.
+func _heavy_touch(player: MatchPlayer) -> bool:
+	if player.is_goalkeeper:
+		return false
+	var relative := _flat(ball.linear_velocity - player.velocity)
+	var facing := _facing(player)
+	var awkward := 0.2 if facing.dot(relative.normalized()) > 0.3 else 0.0
+	var chance := clampf((relative.length() - 15.0) / 20.0, 0.0, 0.5) + (awkward if relative.length() > 11.0 else 0.0)
+	if randf() >= chance:
+		return false
+	var away := facing.rotated(Vector3.UP, randf_range(-0.7, 0.7))
+	ball.linear_velocity = _flat(player.velocity) * 0.5 + away * 4.0 + Vector3.UP
+	spin = Vector3.ZERO
+	lockout[player] = 0.3
+	last_touch_home = player.is_home_team
+	player.play_action("trap", 0.3)
+	return true
+
+
+# A stand-in for the Magnus effect: a steady push while the spinning ball flies.
+func _apply_spin(delta: float) -> void:
+	if ball_owner != null or ball.freeze:
+		spin = Vector3.ZERO
+		return
+	ball.apply_central_force(spin * ball.mass)
+	spin = spin.move_toward(Vector3.ZERO, 4.0 * delta)
+
+
 func _carry_ball(delta: float) -> void:
 	if ball_owner == null:
 		return
 	# Always in front of the feet, so sprinting and quick turns keep it.
-	var direction := _flat(ball_owner.move_direction)
-	direction = direction.normalized() if direction.length() > 0.1 else _facing(ball_owner)
+	var direction := _facing(ball_owner)
 	var spot := ball_owner.global_position + direction * 0.8 + _flat(ball_owner.velocity) * delta
 	spot.y = 0.13
 	var held := ball.global_position.lerp(spot, clampf(delta * 18.0, 0.0, 1.0))
@@ -316,6 +347,7 @@ func _kick(velocity: Vector3) -> void:
 	ball.freeze = false
 	ball.linear_velocity = velocity
 	ball.angular_velocity = Vector3.ZERO
+	spin = Vector3.ZERO
 	last_touch_home = kicker.is_home_team
 	smart_switch_pending = true
 	power = 0.4
@@ -702,7 +734,10 @@ func _pass_ball() -> void:
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
 	if kicker != null:
 		kicker.play_action("pass", 0.38)
-	_kick(offset.normalized() * speed + Vector3.UP * (0.6 + maxf(0.0, power - 0.7) * 10.0))
+	var lofted := maxf(0.0, power - 0.7)
+	_kick(offset.normalized() * speed + Vector3.UP * (0.6 + lofted * 10.0))
+	if lofted > 0.0:
+		spin = Vector3.DOWN * lofted * 8.0
 	if mate != null and mate.is_home_team and not mate.is_goalkeeper:
 		# Switch on the kick, not when the receiver eventually controls the ball.
 		_select_player(home_players.find(mate))
@@ -716,7 +751,17 @@ func _shoot_ball() -> void:
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
 	if kicker != null:
 		kicker.play_action("shoot", 0.48)
-	_kick(direction * lerpf(23.0, 34.0, power) + Vector3.UP * lerpf(2.0, 5.5, power))
+	var offset := _flat(_shot_target() - ball.global_position)
+	var speed := lerpf(23.0, 34.0, power)
+	var side := offset.normalized().cross(Vector3.UP)
+	# Holding the stick towards a corner bends the shot: it starts wide and curls in.
+	var stick := _screen_input()
+	var bend := 0.0
+	if absf(stick.x) > 0.35:
+		bend = -signf(side.x * stick.x) * 7.0 * absf(stick.x)
+	direction = offset.normalized().rotated(Vector3.UP, atan(bend * offset.length() / speed * 0.4 / speed))
+	_kick(direction * speed + Vector3.UP * lerpf(2.0, 5.5, power))
+	spin = side * bend + Vector3.DOWN * power * 3.0
 
 
 func _create_pitch() -> void:
@@ -888,6 +933,7 @@ func _update_goal_detection() -> void:
 
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	restart_kind = kind
+	spin = Vector3.ZERO
 	for player: MatchPlayer in home_players + away_players:
 		player.reset_state()
 	receiver_player = null
@@ -989,6 +1035,7 @@ func _face_forward() -> void:
 
 func _reset_positions() -> void:
 	restart_kind = ""
+	spin = Vector3.ZERO
 	receiver_player = null
 	ball_owner = null
 	charging = ""
