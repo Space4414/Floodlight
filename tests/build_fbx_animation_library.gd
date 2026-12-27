@@ -71,8 +71,6 @@ func _build() -> void:
 		if source_root == null:
 			source_root = source_scene
 		var source_skeleton_path: NodePath = source_root.get_path_to(source_skeleton)
-		if imported_clips == 0:
-			print("DEBUG source player root=%s skeleton=%s target skeleton=%s" % [source_player.root_node, source_skeleton_path, target_skeleton_path])
 
 		var source_names := _path_names(source_skeleton_path)
 		var target_names := _path_names(target_skeleton_path)
@@ -83,13 +81,11 @@ func _build() -> void:
 			var clip := source_animation.duplicate(true) as Animation
 			for track_index in clip.get_track_count():
 				var old_path: NodePath = clip.track_get_path(track_index)
-				if imported_clips == 0 and track_index < 12:
-					print("DEBUG track[%d]=%s names=%s subnames=%d" % [track_index, old_path, _path_names(old_path), old_path.get_subname_count()])
 				var new_path := _retarget_path(old_path, source_names, target_names, source_skeleton.name)
 				if new_path != old_path:
 					clip.track_set_path(track_index, new_path)
 					retargeted_tracks += 1
-				elif _looks_like_bone_track(old_path):
+				elif _looks_like_bone_track(old_path) and not _path_matches_target_skeleton(old_path, target_names):
 					unmatched_tracks += 1
 
 			var base_name := animation_path.get_file().get_basename().to_snake_case()
@@ -213,6 +209,17 @@ func _retarget_path(path: NodePath, source_names: PackedStringArray, target_name
 	for index in path.get_subname_count():
 		result += ":" + String(path.get_subname(index))
 	return NodePath(result)
+
+
+func _path_matches_target_skeleton(path: NodePath, target_names: PackedStringArray) -> bool:
+	var names := _path_names(path)
+	if names.size() < target_names.size():
+		return false
+	var start := names.size() - target_names.size()
+	for index in target_names.size():
+		if names[start + index] != target_names[index]:
+			return false
+	return true
 
 
 func _looks_like_bone_track(path: NodePath) -> bool:
