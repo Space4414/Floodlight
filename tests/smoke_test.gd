@@ -214,6 +214,35 @@ func _run_smoke_test() -> void:
 		_fail("Shot did not curl back: %s %s" % [start_x, match_ball_body.linear_velocity.x])
 		return
 
+	# Lofted and through passes must reach the intended team-mate.
+	for kind in ["THROUGH", "LOB", "LOB THRU"]:
+		match_scene._reset_positions()
+		await physics_frame
+		match_scene._select_player(9)
+		var passer: CharacterBody3D = match_scene.selected_player
+		for other in match_scene.away_players:
+			other.global_position = Vector3(-36, 0, other.global_position.z)
+		match_scene._give_ball(passer)
+		match_scene.aim = Vector3(1, 0, 0.3).normalized()
+		match_scene.power = 0.4
+		match_scene._pass_ball(kind)
+		var runner = match_scene.receiver_player
+		if runner == null:
+			_fail("%s found no receiver." % kind)
+			return
+		var marked := false
+		for i in 300:
+			await physics_frame
+			marked = marked or match_scene.landing_marker.visible
+			if match_scene.ball_owner != null:
+				break
+		if match_scene.ball_owner != runner:
+			_fail("%s was not received." % kind)
+			return
+		if marked != kind.begins_with("LOB"):
+			_fail("%s landing marker is wrong." % kind)
+			return
+
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 59), false, "CORNER", true], [Vector3(20, 0.2, 59), true, "GOAL KICK", false],
 			[Vector3(-20, 0.2, -59), true, "CORNER", false], [Vector3(-20, 0.2, -59), false, "GOAL KICK", true],
