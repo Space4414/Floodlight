@@ -81,7 +81,7 @@ func _ready() -> void:
 func _on_match_start(level: int) -> void:
 	difficulty = level
 	_prepare_kickoff()
-	touch_controls.visible = true
+	touch_controls.visible = false
 	get_tree().paused = true
 	menu.show_kickoff()
 
@@ -110,6 +110,7 @@ func _begin_kickoff() -> void:
 	if match_started:
 		return
 	match_started = true
+	touch_controls.visible = true
 	get_tree().paused = false
 	if hud_label:
 		hud_label.text = "FLOODLIGHT  •  KICK-OFF"
@@ -119,11 +120,13 @@ func _pause_match() -> void:
 	if not match_started or get_tree().paused:
 		return
 	get_tree().paused = true
+	touch_controls.visible = false
 	menu.show_pause()
 
 
 func _resume_match() -> void:
 	if match_started:
+		touch_controls.visible = true
 		get_tree().paused = false
 
 
