@@ -1,6 +1,12 @@
 name: FBX native-import compatibility probe
 
 on:
+  push:
+    branches:
+      - "prototype/**"
+    paths:
+      - ".github/workflows/fbx-import-probe.yml"
+      - "tests/fbx_import_probe.gd"
   workflow_dispatch:
 
 permissions:
@@ -15,16 +21,26 @@ jobs:
       - name: Check out Floodlight
         uses: actions/checkout@v4
 
+      - name: Check whether the private-use animation pack is configured
+        id: assets
+        shell: bash
+        env:
+          FBX_ASSET_URL: ${{ secrets.FLOODLIGHT_FBX_ZIP_URL }}
+        run: |
+          if [ -z "$FBX_ASSET_URL" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Add the FLOODLIGHT_FBX_ZIP_URL Actions secret, then push a small update to this branch to run the import probe."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download the private-use animation pack
+        if: steps.assets.outputs.ready == 'true'
         shell: bash
         env:
           FBX_ASSET_URL: ${{ secrets.FLOODLIGHT_FBX_ZIP_URL }}
         run: |
           set -euo pipefail
-          if [ -z "$FBX_ASSET_URL" ]; then
-            echo "::error::Add a repository Actions secret named FLOODLIGHT_FBX_ZIP_URL containing a temporary direct-download link to the supplied FBX ZIP, then rerun this workflow."
-            exit 1
-          fi
           DOWNLOAD_URL="$(python3 - <<'PY'
           import os
           from urllib.parse import urlparse, parse_qs
@@ -71,6 +87,7 @@ jobs:
           PY
 
       - name: Install Godot 4.8
+        if: steps.assets.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -81,7 +98,9 @@ jobs:
           godot --version
 
       - name: Import FBX files with Godot's native importer
+        if: steps.assets.outputs.ready == 'true'
         run: godot --headless --path . --editor --import
 
       - name: Verify X Bot rig and all animation scenes
+        if: steps.assets.outputs.ready == 'true'
         run: godot --headless --path . --script res://tests/fbx_import_probe.gd
