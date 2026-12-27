@@ -803,7 +803,14 @@ func _pass_ball(kind: String = "pass") -> void:
 	var mate: MatchPlayer = plan.receiver
 	var offset := _flat(plan.target - ball.global_position)
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
-	kicker.play_action("pass", 0.42)
+	var kick_animation := "pass"
+	if kind == "THROUGH":
+		kick_animation = "through_pass"
+	elif kind == "LOB":
+		kick_animation = "lob_pass"
+	elif kind == "LOB THRU":
+		kick_animation = "lob_through"
+	kicker.play_action(kick_animation, 0.48 if kind.begins_with("LOB") else 0.42)
 	if kind.begins_with("LOB"):
 		var flight := 1.0 + offset.length() / 40.0
 		var flat := offset / flight * (1.0 + 0.06 * flight)
