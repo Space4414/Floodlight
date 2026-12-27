@@ -39,7 +39,7 @@ func _ready() -> void:
 	add_child(_root)
 	_base = _circle(230.0, Color(0.12, 0.15, 0.18, 0.55))
 	_knob = _circle(100.0, Color(0.82, 0.86, 0.9, 0.88))
-	for entry in [["PAUSE", 105.0], ["PASS", 170.0], ["SHOOT", 185.0], ["SWITCH", 125.0], ["PRESS", 140.0], ["TACKLE", 150.0], ["SPRINT", 150.0], ["RESET", 90.0], ["PAUSE", 105.0]]:
+	for entry in [["PAUSE", 105.0], ["PASS", 170.0], ["SHOOT", 185.0], ["SWITCH", 125.0], ["PRESS", 140.0], ["TACKLE", 150.0], ["SPRINT", 150.0], ["RESET", 90.0]]:
 		var button := _circle(entry[1], Color(0.10, 0.13, 0.19, 0.85))
 		button.name = entry[0]
 		var label := Label.new()

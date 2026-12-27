@@ -73,6 +73,7 @@ func _ready() -> void:
 	menu.settings_changed.connect(_apply_game_settings)
 	menu.quit_to_title.connect(_return_to_title)
 	add_child(menu)
+	menu.configure_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
 	touch_controls.visible = false
 	_apply_game_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
 	get_tree().paused = true
@@ -148,6 +149,7 @@ func _apply_game_settings(graphics: String, show_stadium: bool, optimize_fps: bo
 	var sunlight := get_node_or_null("Sunlight") as DirectionalLight3D
 	if sunlight:
 		sunlight.shadow_enabled = graphics_quality == "HIGH" and not fps_optimization
+	get_viewport().msaa_3d = Viewport.MSAA_2X if graphics_quality == "HIGH" and not fps_optimization else Viewport.MSAA_DISABLED
 	Engine.max_fps = 30 if fps_optimization else 60
 	if touch_controls:
 		touch_controls.set_adaptive_layout(adaptive_controls)

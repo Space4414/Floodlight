@@ -58,6 +58,13 @@ func _button(caption: String, callback: Callable) -> void:
 	_column.add_child(button)
 
 
+func configure_settings(graphics: String, stadium: bool, fps: bool, adaptive: bool) -> void:
+	_graphics = graphics
+	_stadium_enabled = stadium
+	_fps_optimization = fps
+	_adaptive_controls = adaptive
+
+
 func show_title() -> void:
 	_show_title()
 
