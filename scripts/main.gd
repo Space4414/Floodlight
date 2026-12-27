@@ -2,8 +2,8 @@ extends Node3D
 ## First playable prototype: one human-controlled home player against a simple AI team.
 ## This is a gameplay foundation, not a complete football ruleset or LAN match yet.
 
-const FIELD_LENGTH := 105.0
-const FIELD_WIDTH := 68.0
+const FIELD_LENGTH := 115.0
+const FIELD_WIDTH := 76.0
 const FIELD_HALF_LENGTH := FIELD_LENGTH * 0.5
 const FIELD_HALF_WIDTH := FIELD_WIDTH * 0.5
 const LINE_THICKNESS := 0.12

@@ -5,14 +5,14 @@ extends Node3D
 
 func _ready() -> void:
 	_box(Vector3(500, 0.2, 500), Vector3(0, -0.7, 0), Color(0.24, 0.26, 0.29))
-	_stand(Vector3(39, 0, 0), 132.0, PI / 2.0)
-	_stand(Vector3(0, 0, 62), 76.0, 0.0)
-	_stand(Vector3(0, 0, -62), 76.0, PI)
+	_stand(Vector3(43, 0, 0), 144.0, PI / 2.0)
+	_stand(Vector3(0, 0, 67), 84.0, 0.0)
+	_stand(Vector3(0, 0, -67), 84.0, PI)
 	var colors := [Color(0.8, 0.1, 0.15), Color(0.1, 0.3, 0.75), Color(0.9, 0.75, 0.1), Color(0.9, 0.9, 0.9)]
 	for i in 16:
-		_box(Vector3(0.3, 0.9, 6.0), Vector3(37.0, 0.45, -48.0 + i * 6.4), colors[i % 4])
-	for x in [-52.0, 58.0]:
-		for z in [-72.0, 72.0]:
+		_box(Vector3(0.3, 0.9, 6.0), Vector3(41.0, 0.45, -52.0 + i * 6.9), colors[i % 4])
+	for x in [-60.0, 63.0]:
+		for z in [-78.0, 78.0]:
 			_box(Vector3(0.8, 26, 0.8), Vector3(x, 13, z), Color(0.6, 0.62, 0.66))
 			_box(Vector3(6, 3, 1.0), Vector3(x, 27, z), Color(1.0, 0.98, 0.85), true)
 
