@@ -115,6 +115,7 @@ func _run_smoke_test() -> void:
 	for other: MatchPlayer in scene.away_players:
 		other.global_position += Vector3(0, 0, 30)
 	match_ball_body.global_position = player.global_position + Vector3(0, 0.2, 0.7)
+	scene._give_ball(player)
 	for direction in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1)]:
 		scene.sprint_held = true
 		scene.joystick_input = direction
