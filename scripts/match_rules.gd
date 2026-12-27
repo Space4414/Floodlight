@@ -29,6 +29,7 @@ var difficulty := 1
 var loose_time := 0.0
 # Sideways bend and downward dip (m/s²) still acting on the ball in flight.
 var spin := Vector3.ZERO
+var shot_style := "shoot"
 var lofted := false
 var landing := Vector3.ZERO
 var landing_marker: MeshInstance3D
@@ -71,6 +72,8 @@ func _ready() -> void:
 	touch_controls.shoot_released.connect(_release.bind("shoot"))
 	touch_controls.kick_pressed.connect(_on_kick_pressed)
 	touch_controls.kick_released.connect(_release)
+	touch_controls.kick_flicked.connect(_on_kick_flicked)
+	touch_controls.switch_flicked.connect(_switch_towards)
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.9
 	torus.outer_radius = 1.25
@@ -89,6 +92,8 @@ func _ready() -> void:
 	menu.settings_changed.connect(_apply_game_settings)
 	menu.quit_to_title.connect(_return_to_title)
 	add_child(menu)
+	menu.customize_requested.connect(_customize_controls)
+	touch_controls.editor_closed.connect(_close_customize)
 	menu.configure_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
 	touch_controls.visible = false
 	_apply_game_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
@@ -394,8 +399,10 @@ func _update_player_control() -> void:
 	if buffered != "" and ball_owner == selected_player:
 		var kind := buffered
 		buffered = ""
-		if kind == "shoot":
+		if kind in ["shoot", "chip", "low"]:
+			shot_style = kind
 			_shoot_ball()
+			shot_style = "shoot"
 		else:
 			_pass_ball(kind)
 	elif buffered != "" and receiver_player != selected_player:
@@ -843,9 +850,12 @@ func _smart_shot(kicker: MatchPlayer, target: Vector3, strength: float, curl: fl
 	var offset := _flat(target - ball.global_position)
 	var distance := offset.length()
 	var keeper_out := _flat(keeper.global_position - _own_goal(keeper.is_home_team)).length()
-	var chip := keeper_out > 6.0 and distance < 30.0 and strength < 0.6
+	var style := shot_style if kicker.is_home_team else "shoot"
+	var chip := style == "chip" or (style == "shoot" and keeper_out > 6.0 and distance < 30.0 and strength < 0.6)
 	var speed := lerpf(19.0, 29.0, strength)
 	var height := lerpf(0.3, 1.9, strength) + maxf(0.0, strength - 0.9) * 14.0
+	if style == "low":
+		height = 0.25
 	if chip:
 		speed = clampf(distance * 0.7, 11.0, 17.0)
 		height = 1.4
@@ -954,6 +964,37 @@ func _on_kick_pressed(kind: String) -> void:
 	charge = 0.0
 
 
+# A flick changes the kick being charged without restarting the power bar.
+func _on_kick_flicked(kind: String) -> void:
+	if charging != "" or kind == "":
+		charging = kind
+
+
+func _switch_towards(screen: Vector2) -> void:
+	var wanted := Vector3(-screen.y, 0.0, screen.x)
+	var best: MatchPlayer
+	var best_score := INF
+	for player: MatchPlayer in home_players:
+		if player == selected_player or player.is_goalkeeper:
+			continue
+		var offset := _flat(player.global_position - selected_player.global_position)
+		var score := wanted.angle_to(offset) * 30.0 + offset.length()
+		if score < best_score:
+			best_score = score
+			best = player
+	_select_player(home_players.find(best))
+
+
+func _customize_controls() -> void:
+	menu.visible = false
+	touch_controls.open_editor()
+
+
+func _close_customize() -> void:
+	touch_controls.visible = false
+	menu.visible = true
+
+
 func _on_shoot_requested() -> void:
 	charging = "shoot"
 	charge = 0.0
@@ -1023,7 +1064,7 @@ func _update_guides() -> void:
 	ring.rotation.y = atan2(aim.x, aim.z)
 	pass_line.visible = false
 	shot_line.visible = false
-	if charging == "shoot":
+	if charging in ["shoot", "chip", "low"]:
 		_draw_line(shot_line, _shot_target())
 	elif charging != "":
 		_draw_line(pass_line, _pass_plan("pass" if charging == "pass" else charging).target)

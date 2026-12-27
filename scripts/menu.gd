@@ -5,6 +5,7 @@ signal kickoff_requested
 signal resumed
 signal settings_changed(graphics: String, stadium_enabled: bool, fps_optimization: bool, adaptive_controls: bool)
 signal quit_to_title
+signal customize_requested
 
 var _page := "title"
 var _level := 1
@@ -135,6 +136,7 @@ func _show_options() -> void:
 	_button("STADIUM: " + ("ON" if _stadium_enabled else "OFF"), _toggle_stadium)
 	_button("FPS OPTIMIZATION: " + ("ON" if _fps_optimization else "OFF"), _toggle_fps)
 	_button("ADAPTIVE BUTTON LAYOUT: " + ("ON" if _adaptive_controls else "OFF"), _toggle_adaptive)
+	_button("CUSTOMIZE CONTROLS", customize_requested.emit)
 	_button("BACK", _back_options.bind(return_page))
 
 
