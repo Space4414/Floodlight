@@ -99,7 +99,7 @@ func _run_smoke_test() -> void:
 		_fail("X Bot bones are collapsed; the model would display wrongly.")
 		return
 	controlled_player.play_action("pass", 0.12)
-	if not xbot_player.current_animation.contains("kick_soccerball"):
+	if not String(xbot_player.current_animation).contains("kick_soccerball"):
 		_fail("Pass actions are not selecting the Mixamo kick animation.")
 		return
 	controlled_player.start_ragdoll(Vector3(2.5, 0.0, 0.8), 0.9)
