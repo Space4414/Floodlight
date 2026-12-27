@@ -493,11 +493,10 @@ func _auto_switch_to_defender() -> void:
 
 func _attempt_press_tackle(carrier: MatchPlayer) -> void:
 	var to_ball := ball.global_position - selected_player.global_position
+	to_ball.y = 0.0
 	if to_ball.length() > 2.0:
 		return
-	var direction := (selected_player.global_position - ball.global_position).normalized()
-	ball.apply_central_impulse(direction * 3.0 + Vector3.UP * 0.06)
-	carrier.move_direction = Vector3.ZERO
+	_claim_ball_for_selected(carrier)
 
 
 func _constrain_player_direction(player: MatchPlayer, direction: Vector3) -> Vector3:
@@ -598,12 +597,7 @@ func _update_ball_interaction(delta: float) -> void:
 	if selected_player == null:
 		return
 	var distance_to_ball := selected_player.global_position.distance_to(ball.global_position)
-	if distance_to_ball < 1.45 and selected_player.move_direction.length_squared() > 0.01:
-		var nudge := selected_player.move_direction.normalized()
-		var desired_touch := Vector3(nudge.x, 0.0, nudge.z) * 2.0
-		var relative_velocity := desired_touch - Vector3(ball.linear_velocity.x, 0.0, ball.linear_velocity.z)
-		ball.apply_central_force(relative_velocity * 1.15)
-		ball.apply_torque(Vector3(-nudge.z, 0.0, nudge.x) * 0.12)
+	_update_dribble_control(distance_to_ball)
 
 	if pass_requested:
 		pass_requested = false
@@ -620,6 +614,51 @@ func _update_ball_interaction(delta: float) -> void:
 			var tackle_direction := (ball.global_position - opponent.global_position).normalized()
 			ball.apply_central_impulse(tackle_direction * 5.5 + Vector3.UP * 0.35)
 			opponent.move_direction = tackle_direction * 0.5
+
+
+func _update_dribble_control(distance_to_ball: float) -> void:
+	if selected_player == null or distance_to_ball > 1.85 or ball.global_position.y > 1.35:
+		return
+	if possession_known and home_possession != selected_player.is_home_team:
+		return
+	if ball.linear_velocity.length() > 9.0:
+		return
+	var carry_direction := selected_player.move_direction
+	carry_direction.y = 0.0
+	if carry_direction.length_squared() < 0.01:
+		carry_direction = -selected_player.global_transform.basis.z
+		carry_direction.y = 0.0
+	carry_direction = carry_direction.normalized()
+	var target := selected_player.global_position + carry_direction * 0.82 + Vector3.UP * 0.28
+	var error := target - ball.global_position
+	var desired_velocity := error * 7.0
+	var steering_force := (desired_velocity - ball.linear_velocity) * 4.5
+	steering_force.y = clampf(steering_force.y, -3.0, 3.0)
+	ball.apply_central_force(steering_force.limit_length(22.0))
+	ball.apply_torque(Vector3(-carry_direction.z, 0.0, carry_direction.x) * 0.08)
+
+
+func _claim_ball_for_selected(carrier: MatchPlayer) -> void:
+	if selected_player == null:
+		return
+	var carry_direction := selected_player.move_direction
+	carry_direction.y = 0.0
+	if carry_direction.length_squared() < 0.01:
+		carry_direction = -selected_player.global_transform.basis.z
+		carry_direction.y = 0.0
+	carry_direction = carry_direction.normalized()
+	ball.global_position = selected_player.global_position + carry_direction * 0.82 + Vector3.UP * 0.28
+	ball.linear_velocity = selected_player.velocity * 0.35
+	ball.angular_velocity = Vector3.ZERO
+	home_possession = selected_player.is_home_team
+	possession_known = true
+	possession_hold_timer = 1.8
+	if carrier != null and is_instance_valid(carrier):
+		var recoil := carrier.global_position - selected_player.global_position
+		recoil.y = 0.0
+		carrier.move_direction = recoil.normalized() * 0.35 if recoil.length_squared() > 0.01 else Vector3.ZERO
+	if hud_label:
+		hud_label.text = "FLOODLIGHT  •  %s POSSESSION" % ("RED" if selected_player.is_home_team else "BLUE")
 
 
 func _pass_ball() -> void:
