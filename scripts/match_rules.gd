@@ -28,6 +28,9 @@ var buffered := ""
 var difficulty := 1
 var loose_time := 0.0
 var menu: CanvasLayer
+var smart_switch_pending := false
+var camera_height := 31.0
+var camera_settings := ConfigFile.new()
 
 
 func _ready() -> void:
@@ -39,6 +42,11 @@ func _ready() -> void:
 		player.collision_layer = 4
 		player.collision_mask = 5
 	add_child(Stadium.new())
+	var settings_error := camera_settings.load("user://floodlight_settings.cfg")
+	if settings_error == OK:
+		camera_height = clampf(float(camera_settings.get_value("camera", "height", 31.0)), 22.0, 44.0)
+	touch_controls.camera_height_changed.connect(_on_camera_height_changed)
+	touch_controls.set_camera_height(camera_height)
 	_create_guides()
 	touch_controls.pass_released.connect(_release.bind("pass"))
 	touch_controls.shoot_released.connect(_release.bind("shoot"))
@@ -126,6 +134,9 @@ func _update_possession(delta: float) -> void:
 			lockout.erase(player)
 	loose_time = loose_time + delta if ball_owner == null else 0.0
 	if ball_owner == null:
+		if smart_switch_pending and receiver_player == null:
+			_smart_switch_to_loose_ball()
+			smart_switch_pending = false
 		var best: MatchPlayer
 		var best_distance := INF
 		for player: MatchPlayer in home_players + away_players:
@@ -170,8 +181,15 @@ func _give_ball(player: MatchPlayer) -> void:
 	receiver_player = null
 	last_touch_home = player.is_home_team
 	ball.freeze = true
-	if player.is_home_team and not player.is_goalkeeper and player != selected_player:
-		_select_player(home_players.find(player))
+	smart_switch_pending = false
+	if player.is_home_team:
+		if not player.is_goalkeeper and player != selected_player:
+			_select_player(home_players.find(player))
+	else:
+		# Defending starts with the nearest available outfield player to the carrier.
+		var defender := _nearest_outfield_player(home_players, player.global_position)
+		if defender != null and defender != selected_player:
+			_select_player(home_players.find(defender))
 
 
 func _carry_ball(delta: float) -> void:
@@ -195,6 +213,7 @@ func _kick(velocity: Vector3) -> void:
 	ball.linear_velocity = velocity
 	ball.angular_velocity = Vector3.ZERO
 	last_touch_home = kicker.is_home_team
+	smart_switch_pending = true
 	power = 0.4
 
 
@@ -267,11 +286,37 @@ func _tackle() -> void:
 func _switch_player() -> void:
 	if ball_owner == selected_player:
 		return
+	var best := _nearest_outfield_player(home_players, ball.global_position)
+	if best != null and best != selected_player:
+		_select_player(home_players.find(best))
+
+
+func _nearest_outfield_player(team: Array[MatchPlayer], point: Vector3) -> MatchPlayer:
 	var best: MatchPlayer
-	for player: MatchPlayer in home_players:
-		if player != selected_player and not player.is_goalkeeper and (best == null or _dist(player, ball) < _dist(best, ball)):
+	var best_distance := INF
+	for player: MatchPlayer in team:
+		if player.is_goalkeeper or player.is_ragdolled:
+			continue
+		var distance := _flat(player.global_position - point).length()
+		if distance < best_distance:
 			best = player
-	_select_player(home_players.find(best))
+			best_distance = distance
+	return best
+
+
+func _smart_switch_to_loose_ball() -> void:
+	var best: MatchPlayer
+	var best_arrival := INF
+	for player: MatchPlayer in home_players:
+		if player.is_goalkeeper or player.is_ragdolled:
+			continue
+		var meet := _intercept(player)
+		var arrival := _dist(player, meet) / maxf(player.move_speed, 1.0)
+		if arrival < best_arrival:
+			best = player
+			best_arrival = arrival
+	if best != null and best != selected_player:
+		_select_player(home_players.find(best))
 
 
 func _intercept(player: MatchPlayer) -> Vector3:
@@ -291,6 +336,7 @@ func _update_receiving(delta: float) -> void:
 	receive_timer -= delta
 	if receive_timer <= 0.0:
 		receiver_player = null
+		smart_switch_pending = true
 		return
 	receiver_player.move_direction = _flat(_intercept(receiver_player) - receiver_player.global_position).normalized()
 	receiver_player.sprinting = false
@@ -477,6 +523,7 @@ func _ai_pass(player: MatchPlayer, mate: MatchPlayer) -> void:
 		_select_player(home_players.find(mate))
 		receiver_player = mate
 		receive_timer = 3.0
+		smart_switch_pending = false
 
 
 # Keeper: narrows the angle, tracks shots, dives late and claims loose balls.
@@ -553,9 +600,11 @@ func _pass_ball() -> void:
 		kicker.play_action("pass", 0.38)
 	_kick(offset.normalized() * speed + Vector3.UP * (0.6 + maxf(0.0, power - 0.7) * 10.0))
 	if mate != null and mate.is_home_team and not mate.is_goalkeeper:
+		# Switch on the kick, not when the receiver eventually controls the ball.
 		_select_player(home_players.find(mate))
 		receiver_player = mate
 		receive_timer = 4.0
+		smart_switch_pending = false
 
 
 func _shoot_ball() -> void:
@@ -611,7 +660,7 @@ func _create_ball() -> void:
 func _create_camera() -> void:
 	super()
 	camera.fov = 42.0
-	camera.position = CAMERA_OFFSET
+	camera.position = Vector3(CAMERA_OFFSET.x, camera_height, CAMERA_OFFSET.z)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
 
 
@@ -620,8 +669,15 @@ func _update_camera(delta: float) -> void:
 		return
 	var focus := ball.global_position
 	focus = Vector3(clampf(focus.x * 0.65, -24.0, 24.0), 0.0, clampf(focus.z, -45.0, 45.0))
-	camera.global_position = camera.global_position.lerp(focus + CAMERA_OFFSET, clampf(delta * 3.0, 0.0, 1.0))
-	camera.look_at(camera.global_position - CAMERA_OFFSET + Vector3(7, 0, 0), Vector3.UP)
+	var offset := Vector3(CAMERA_OFFSET.x, camera_height, CAMERA_OFFSET.z)
+	camera.global_position = camera.global_position.lerp(focus + offset, clampf(delta * 3.0, 0.0, 1.0))
+	camera.look_at(camera.global_position - offset + Vector3(7, 0, 0), Vector3.UP)
+
+
+func _on_camera_height_changed(value: float) -> void:
+	camera_height = clampf(value, 22.0, 44.0)
+	camera_settings.set_value("camera", "height", camera_height)
+	camera_settings.save("user://floodlight_settings.cfg")
 
 
 func _on_pass_requested() -> void:
@@ -837,4 +893,5 @@ func _reset_positions() -> void:
 	super()
 	for player: MatchPlayer in home_players + away_players:
 		player.reset_state()
+	smart_switch_pending = false
 	_face_forward()

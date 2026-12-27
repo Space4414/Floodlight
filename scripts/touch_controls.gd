@@ -10,6 +10,7 @@ signal press_changed(held: bool)
 signal tackle_pressed
 signal reset_pressed
 signal sprint_changed(held: bool)
+signal camera_height_changed(height: float)
 
 const STICK_RADIUS := 105.0
 
@@ -23,6 +24,10 @@ var _buttons := {}
 var _held := {}
 var _defending := false
 var _power: ColorRect
+var _camera_toggle: Button
+var _camera_panel: PanelContainer
+var _camera_slider: HSlider
+var _camera_label: Label
 
 
 func _ready() -> void:
@@ -47,6 +52,35 @@ func _ready() -> void:
 	_power.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_power.visible = false
 	_root.add_child(_power)
+	_camera_toggle = Button.new()
+	_camera_toggle.text = "CAM"
+	_camera_toggle.custom_minimum_size = Vector2(110, 58)
+	_camera_toggle.size = Vector2(110, 58)
+	_camera_toggle.add_theme_font_size_override("font_size", 22)
+	_root.add_child(_camera_toggle)
+	_camera_toggle.pressed.connect(_toggle_camera_panel)
+	_camera_panel = PanelContainer.new()
+	_camera_panel.custom_minimum_size = Vector2(380, 112)
+	_camera_panel.size = Vector2(380, 112)
+	_camera_panel.visible = false
+	_camera_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_camera_panel)
+	var camera_column := VBoxContainer.new()
+	camera_column.mouse_filter = Control.MOUSE_FILTER_STOP
+	_camera_panel.add_child(camera_column)
+	_camera_label = Label.new()
+	_camera_label.text = "CAMERA HEIGHT 31 m"
+	_camera_label.add_theme_font_size_override("font_size", 20)
+	camera_column.add_child(_camera_label)
+	_camera_slider = HSlider.new()
+	_camera_slider.min_value = 22.0
+	_camera_slider.max_value = 44.0
+	_camera_slider.step = 1.0
+	_camera_slider.value = 31.0
+	_camera_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_camera_slider.custom_minimum_size = Vector2(340, 36)
+	camera_column.add_child(_camera_slider)
+	_camera_slider.value_changed.connect(_on_camera_height_changed)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_show_defending()
@@ -76,6 +110,8 @@ func _layout() -> void:
 		"SPRINT": Vector2(s.x - 505, s.y - 110), "TACKLE": Vector2(s.x - 510, s.y - 305), "RESET": Vector2(s.x - 70, 70)}
 	for key in centres:
 		_buttons[key].position = centres[key] - _buttons[key].size * 0.5
+	_camera_toggle.position = Vector2(s.x - 250.0, 22.0)
+	_camera_panel.position = Vector2(s.x - 465.0, 92.0)
 	_move_knob()
 
 
@@ -161,3 +197,19 @@ func show_power(amount: float) -> void:
 	_power.position = Vector2(s.x * 0.5 - 150.0, 90.0)
 	_power.size = Vector2(300.0 * maxf(amount, 0.03), 24.0)
 	_power.color = Color(0.3, 0.9, 0.3).lerp(Color(1.0, 0.25, 0.15), maxf(amount, 0.0))
+
+
+
+func _toggle_camera_panel() -> void:
+	_camera_panel.visible = not _camera_panel.visible
+
+
+func _on_camera_height_changed(value: float) -> void:
+	_camera_label.text = "CAMERA HEIGHT %d m" % int(round(value))
+	camera_height_changed.emit(value)
+
+
+func set_camera_height(value: float) -> void:
+	var height := clampf(value, 22.0, 44.0)
+	_camera_slider.set_value_no_signal(height)
+	_camera_label.text = "CAMERA HEIGHT %d m" % int(round(height))

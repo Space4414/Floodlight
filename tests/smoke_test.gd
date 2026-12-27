@@ -128,6 +128,43 @@ func _run_smoke_test() -> void:
 	if mate == null or scene.ball_owner != mate:
 		_fail("Pass was not received.")
 		return
+	if scene.selected_player != mate:
+		_fail("Smart switching must select the intended receiver immediately on the pass.")
+		return
+
+	# An opponent gaining possession selects the closest available home defender.
+	scene._reset_positions()
+	var away_carrier: MatchPlayer = scene.away_players[4]
+	var expected_defender: MatchPlayer = scene._nearest_outfield_player(scene.home_players, away_carrier.global_position)
+	scene._give_ball(away_carrier)
+	if expected_defender == null or scene.selected_player != expected_defender:
+		_fail("Smart switching did not select the nearest defender when the opponent gained possession.")
+		return
+
+	# A loose ball selects the home player with the quickest predicted arrival.
+	scene._reset_positions()
+	var loose_target: MatchPlayer = scene.home_players[5]
+	for i in range(1, scene.home_players.size()):
+		if i != 5:
+			scene.home_players[i].global_position = Vector3(25.0 + i, 0.0, 25.0)
+	loose_target.global_position = Vector3.ZERO
+	scene._select_player(9)
+	match_ball_body.linear_velocity = Vector3.ZERO
+	match_ball_body.global_position = loose_target.global_position + Vector3(0.0, 0.2, 1.2)
+	scene._smart_switch_to_loose_ball()
+	if scene.selected_player != loose_target:
+		_fail("Smart switching did not select the best-positioned player for a loose ball.")
+		return
+
+	# Camera height is adjustable and changes the broadcast camera offset.
+	scene._on_camera_height_changed(38.0)
+	scene._update_camera(1.0)
+	if absf(scene.camera.global_position.y - 38.0) > 0.5:
+		_fail("Camera height setting did not update the camera position.")
+		return
+	if scene.touch_controls._camera_slider == null:
+		_fail("Camera height slider is missing from the touch controls.")
+		return
 
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 59), false, "CORNER", true], [Vector3(20, 0.2, 59), true, "GOAL KICK", false],
