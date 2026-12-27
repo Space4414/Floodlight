@@ -103,16 +103,31 @@ func _run_smoke_test() -> void:
 		_fail("Pass actions are not selecting the Mixamo kick animation.")
 		return
 	controlled_player.start_ragdoll(Vector3(2.5, 0.0, 0.8), 0.9)
-	for frame in 30:
+	for frame in 55:
 		await physics_frame
-	if not controlled_player.is_ragdolled or controlled_player.model.basis.y.normalized().y > 0.5:
-		_fail("Knockdown did not topple the player.")
+	if not controlled_player.is_ragdolled or rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y > 0.9:
+		_fail("The trip clip did not take the player to the ground.")
 		return
-	for frame in 60:
+	var hips := rig.get_bone_pose_position(rig.find_bone("mixamorig_Hips"))
+	if Vector2(hips.x, hips.z).length() > 0.2:
+		_fail("The animation is carrying the body away from its player.")
+		return
+	for frame in 200:
 		await physics_frame
 	if controlled_player.is_ragdolled:
 		_fail("Player did not get back up.")
 		return
+	# Lite mode uses the low-poly body with the baked Mixamo moves, then switches back.
+	controlled_player.set_lite(true)
+	controlled_player.play_action("dive", 0.75)
+	for frame in 70:
+		await physics_frame
+	var lite := controlled_player.get_node_or_null("Model/HumanoidSkeleton") as Skeleton3D
+	if lite == null or not controlled_player.lite_mode or lite.get_bone_global_pose(lite.find_bone("Head")).origin.y > 1.1:
+		_fail("Lite model did not play the baked dive.")
+		return
+	controlled_player.set_lite(false)
+	await process_frame
 	if typeof(controlled_player.get("sprinting")) != TYPE_BOOL or controlled_player.get("stamina") == null:
 		_fail("Player sprint and stamina controls are missing.")
 		return
