@@ -11,9 +11,16 @@ func _run_smoke_test() -> void:
 		return
 
 	var match_scene := packed_scene.instantiate()
+	if match_scene.get_script() != load("res://scripts/match_rules.gd"):
+		_fail("Main scene match-rules script did not load.")
+		return
 	root.add_child(match_scene)
 	await process_frame
-	match_scene.menu.start(1)
+	var match_menu := match_scene.get_node_or_null("Menu")
+	if match_menu == null or not match_menu.has_method("start"):
+		_fail("Match menu did not initialize correctly.")
+		return
+	match_menu.call("start", 1)
 
 	var home_team := match_scene.get_node_or_null("HomeTeam")
 	var away_team := match_scene.get_node_or_null("AwayTeam")

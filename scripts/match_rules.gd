@@ -311,7 +311,7 @@ func _smart_switch_to_loose_ball() -> void:
 		if player.is_goalkeeper or player.is_ragdolled:
 			continue
 		var meet := _intercept(player)
-		var arrival := _dist(player, meet) / maxf(player.move_speed, 1.0)
+		var arrival := _flat(player.global_position - meet).length() / maxf(player.move_speed, 1.0)
 		if arrival < best_arrival:
 			best = player
 			best_arrival = arrival
