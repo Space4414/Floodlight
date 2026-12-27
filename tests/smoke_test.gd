@@ -90,6 +90,8 @@ func _run_smoke_test() -> void:
 		_fail("The selected receiver must move to meet an incoming pass.")
 		return
 
+	match_scene._select_player(9)
+
 	# With no stick input, the selected nearest player should automatically contest a loose ball.
 	match_scene.selected_player.global_position = Vector3(8.0, 0.0, 8.0)
 	match_scene.home_players[8].global_position = Vector3(30.0, 0.0, 30.0)
