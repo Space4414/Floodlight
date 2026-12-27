@@ -24,6 +24,11 @@ var action_duration: float = 0.4
 var gait_phase: float = 0.0
 var model: Node3D
 var body_skeleton: Skeleton3D
+var xbot_animation_player: AnimationPlayer
+var xbot_enabled: bool = false
+var xbot_current_clip: String = ""
+var xbot_recovering: bool = false
+var xbot_recover_time: float = 0.0
 var is_ragdolled: bool = false
 var down_time: float = 0.0
 var down_duration: float = 1.0
@@ -52,6 +57,8 @@ func build_humanoid(team_material: Material) -> void:
 	var shirt := (team_material as StandardMaterial3D).albedo_color
 	if is_goalkeeper:
 		shirt = Color(0.95, 0.75, 0.05) if is_home_team else Color(0.1, 0.75, 0.35)
+	if _build_xbot(shirt):
+		return
 	var skin: Color = SKINS[absi(String(name).hash() + int(is_home_team)) % SKINS.size()]
 	model = Node3D.new()
 	model.name = "Model"
@@ -77,6 +84,191 @@ func build_humanoid(team_material: Material) -> void:
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body_skeleton.add_child(body)
 	body.skeleton = NodePath("..")
+
+
+func _build_xbot(shirt: Color) -> bool:
+	var packed := load("res://assets/players/floodlight_xbot.glb") as PackedScene
+	if packed == null:
+		return false
+	var xbot_scene := packed.instantiate()
+	var skeleton := _find_xbot_skeleton(xbot_scene)
+	var player := _find_xbot_animation_player(xbot_scene)
+	if skeleton == null or skeleton.get_bone_count() < 60 or player == null:
+		xbot_scene.free()
+		return false
+
+	model = Node3D.new()
+	model.name = "Model"
+	model.scale = Vector3.ONE * MODEL_SCALE
+	add_child(model)
+	xbot_scene.name = "XBot"
+	model.add_child(xbot_scene)
+	body_skeleton = skeleton
+	xbot_animation_player = player
+	xbot_enabled = true
+	_tint_xbot_meshes(xbot_scene, shirt)
+	_configure_xbot_animations()
+	_play_xbot_clip("goalkeeper_idle" if is_goalkeeper else "offensive_idle", true)
+	return true
+
+
+func _find_xbot_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_xbot_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+func _find_xbot_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child in node.get_children():
+		var found := _find_xbot_animation_player(child)
+		if found != null:
+			return found
+	return null
+
+
+func _tint_xbot_meshes(node: Node, shirt: Color) -> void:
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			var kit_color := shirt.darkened(0.58) if String(mesh_instance.name).to_lower().contains("joints") else shirt
+			var kit_material := StandardMaterial3D.new()
+			kit_material.albedo_color = kit_color
+			kit_material.roughness = 0.88
+			for surface in mesh_instance.mesh.get_surface_count():
+				mesh_instance.set_surface_override_material(surface, kit_material)
+	for child in node.get_children():
+		_tint_xbot_meshes(child, shirt)
+
+
+func _configure_xbot_animations() -> void:
+	if xbot_animation_player == null:
+		return
+	for animation_name in xbot_animation_player.get_animation_list():
+		var animation := xbot_animation_player.get_animation(animation_name)
+		if animation == null:
+			continue
+		var clip := String(animation_name).to_lower()
+		if clip.contains("idle") or clip.contains("jog_") or clip.contains("sidestep") or clip.contains("stall_soccerball"):
+			animation.loop_mode = Animation.LOOP_LINEAR
+		else:
+			animation.loop_mode = Animation.LOOP_NONE
+
+
+func _resolve_xbot_clip(clip_name: String) -> String:
+	if xbot_animation_player == null:
+		return ""
+	var candidates := [clip_name, "floodlight_" + clip_name, "floodlight/" + clip_name]
+	for candidate in candidates:
+		if xbot_animation_player.has_animation(candidate):
+			return candidate
+	return ""
+
+
+func _play_xbot_clip(clip_name: String, restart: bool = false) -> bool:
+	var resolved := _resolve_xbot_clip(clip_name)
+	if resolved.is_empty():
+		return false
+	if not restart and xbot_current_clip == resolved and xbot_animation_player.is_playing():
+		return true
+	xbot_animation_player.play(resolved, 0.16)
+	xbot_current_clip = resolved
+	return true
+
+
+func _xbot_clip_length(clip_name: String) -> float:
+	var resolved := _resolve_xbot_clip(clip_name)
+	if resolved.is_empty():
+		return 0.0
+	var animation := xbot_animation_player.get_animation(resolved)
+	return animation.length if animation != null else 0.0
+
+
+func _xbot_action_clip(action: String) -> String:
+	match action:
+		"pass", "through_pass":
+			return "kick_soccerball"
+		"shoot":
+			return "soccer_penalty_kick"
+		"lob_pass", "lob_through":
+			return "kick_up_soccerball"
+		"volley":
+			return "header_soccerball"
+		"trap", "first_touch", "receive":
+			return "receive_soccerball"
+		"tackle":
+			return "soccer_tackle"
+		"slide":
+			return "soccer_trip"
+		"dive":
+			return "goalkeeper_diving_save" if is_goalkeeper else "soccer_trip"
+		"shield":
+			return "stall_soccerball"
+		"fall":
+			return "fallen_idle"
+		"recover":
+			return "standing_up"
+		_:
+			return "offensive_idle"
+
+
+func _animate_xbot(delta: float, can_sprint: bool) -> void:
+	if xbot_animation_player == null:
+		return
+	if action_time > 0.0:
+		action_time = maxf(0.0, action_time - delta)
+		if action_time > 0.0:
+			return
+
+	var local_velocity := global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var clip := "goalkeeper_idle" if is_goalkeeper else "offensive_idle"
+	if speed > 0.32:
+		var forward := -local_velocity.z
+		var lateral := local_velocity.x
+		if forward < -1.0:
+			clip = "jog_backward"
+		elif absf(lateral) > absf(forward) * 1.25:
+			clip = "jog_strafe_left" if lateral < 0.0 else "jog_strafe_right"
+		elif forward > 0.8 and absf(lateral) > 1.4:
+			clip = "jog_forward_diagonal"
+		else:
+			clip = "jog_forward" if not is_goalkeeper else "goalkeeper_sidestep"
+	if clip != xbot_current_clip or not xbot_animation_player.is_playing():
+		_play_xbot_clip(clip)
+	if speed > 0.32:
+		xbot_animation_player.speed_scale = clampf(speed / 4.6, 0.78, 1.42 if can_sprint else 1.12)
+	else:
+		xbot_animation_player.speed_scale = 1.0
+
+
+func _update_xbot_fall(delta: float) -> void:
+	down_time -= delta
+	velocity.x = move_toward(velocity.x, 0.0, 6.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, 6.0 * delta)
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.8 * delta
+	move_and_slide()
+	if not xbot_recovering:
+		var elapsed := down_duration - down_time
+		var falling := clampf(elapsed / 0.3, 0.0, 1.0)
+		var amount := minf(falling * falling, clampf(down_time / 0.4, 0.0, 1.0))
+		_tilt(fall_axis, 1.5 * amount)
+		if down_time <= 0.0:
+			xbot_recovering = true
+			xbot_recover_time = 0.42
+			_tilt(fall_axis, 0.0)
+			_play_xbot_clip("standing_up", true)
+		elif down_time < down_duration * 0.55 and xbot_current_clip != _resolve_xbot_clip("fallen_idle"):
+			_play_xbot_clip("fallen_idle", true)
+	else:
+		xbot_recover_time -= delta
+		if xbot_recover_time <= 0.0:
+			reset_state()
 
 
 func _bone_origin(bone_name: String) -> Vector3:
@@ -147,6 +339,10 @@ func play_action(action: String, duration: float = 0.42) -> void:
 		return
 	animation_action = action
 	action_duration = maxf(0.12, duration)
+	if xbot_enabled:
+		var clip := _xbot_action_clip(action)
+		if _play_xbot_clip(clip, true):
+			action_duration = maxf(action_duration, minf(_xbot_clip_length(clip), 1.1))
 	action_time = action_duration
 
 
@@ -169,18 +365,24 @@ func start_ragdoll(impulse: Vector3, duration: float = 0.95) -> void:
 	down_duration = maxf(0.8, duration)
 	down_time = down_duration
 	action_time = 0.0
+	xbot_recovering = false
+	xbot_recover_time = 0.0
 	is_ragdolled = true
 	sprinting = false
 
 
 func reset_state() -> void:
 	is_ragdolled = false
+	xbot_recovering = false
+	xbot_recover_time = 0.0
 	stamina = 100.0
 	action_time = 0.0
 	animation_action = "idle"
 	if model:
 		model.basis = Basis.from_scale(Vector3.ONE * MODEL_SCALE)
 		model.position = Vector3.ZERO
+	if xbot_enabled:
+		_play_xbot_clip("goalkeeper_idle" if is_goalkeeper else "offensive_idle", true)
 
 
 func _physics_process(delta: float) -> void:
@@ -221,6 +423,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_fall(delta: float) -> void:
+	if xbot_enabled:
+		_update_xbot_fall(delta)
+		return
 	down_time -= delta
 	velocity.x = move_toward(velocity.x, 0.0, 6.0 * delta)
 	velocity.z = move_toward(velocity.z, 0.0, 6.0 * delta)
@@ -255,6 +460,9 @@ func _pose(bone_name: String, x: float, z: float = 0.0) -> void:
 
 func _animate(delta: float, can_sprint: bool) -> void:
 	if model == null or body_skeleton == null:
+		return
+	if xbot_enabled:
+		_animate_xbot(delta, can_sprint)
 		return
 	body_skeleton.reset_bone_poses()
 	_tilt(Vector3.RIGHT, 0.0)
