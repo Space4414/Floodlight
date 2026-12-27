@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/fbx-import-probe.yml"
       - "tests/fbx_import_probe.gd"
+      - "tests/build_fbx_animation_library.gd"
   workflow_dispatch:
 
 permissions:
@@ -104,3 +105,16 @@ jobs:
       - name: Verify X Bot rig and all animation scenes
         if: steps.assets.outputs.ready == 'true'
         run: godot --headless --path . --script res://tests/fbx_import_probe.gd
+
+      - name: Build shared X Bot animation library and reusable scene
+        if: steps.assets.outputs.ready == 'true'
+        run: godot --headless --path . --script res://tests/build_fbx_animation_library.gd
+
+      - name: Upload generated X Bot scene and animation library
+        if: steps.assets.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: floodlight-xbot-animation-library
+          path: build/floodlight_xbot/
+          if-no-files-found: error
+          retention-days: 7
