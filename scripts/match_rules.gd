@@ -34,6 +34,10 @@ func _add_key_action(action_name: String, key: Key) -> void:
 	# Movement keys get their own names so the parent never reads them unrotated.
 	var names := {"move_left": "cam_left", "move_right": "cam_right", "move_forward": "cam_up", "move_back": "cam_down"}
 	if names.has(action_name):
+		# The parent controller also queries the original action names. Keep empty
+		# aliases there while the actual key events are rotated into camera space.
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
 		if not InputMap.has_action(names[action_name]):
 			InputMap.add_action(names[action_name])
 		super(names[action_name], key)
