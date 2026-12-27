@@ -21,6 +21,13 @@ func _run_smoke_test() -> void:
 		_fail("Match menu did not initialize correctly.")
 		return
 	match_menu.call("start", 1)
+	if not match_scene.get_tree().paused:
+		_fail("Match must remain paused until the kickoff confirmation.")
+		return
+	match_menu.call("_kickoff")
+	if match_scene.get_tree().paused:
+		_fail("Kick-off confirmation did not unpause the match.")
+		return
 
 	var home_team := match_scene.get_node_or_null("HomeTeam")
 	var away_team := match_scene.get_node_or_null("AwayTeam")
@@ -60,6 +67,20 @@ func _run_smoke_test() -> void:
 		_fail("Android project orientation must be landscape.")
 		return
 
+	if match_scene.get_node_or_null("Stadium") == null:
+		_fail("Stadium scene is missing.")
+		return
+	match_scene._apply_game_settings("LOW", false, true, true)
+	if match_scene.get_node("Stadium").visible or Engine.max_fps != 30:
+		_fail("Low-end graphics/FPS settings were not applied.")
+		return
+	match_scene._apply_game_settings("LOW", true, false, true)
+	if not match_scene.get_node("Stadium").visible or Engine.max_fps != 60:
+		_fail("Graphics settings did not restore stadium and frame cap.")
+		return
+	if match_scene.touch_controls._buttons.get("PAUSE") == null:
+		_fail("Pause button is missing from the touch layout.")
+		return
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return

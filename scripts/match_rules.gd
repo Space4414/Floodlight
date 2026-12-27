@@ -31,6 +31,12 @@ var menu: CanvasLayer
 var smart_switch_pending := false
 var camera_height := 31.0
 var camera_settings := ConfigFile.new()
+var stadium_instance: Node3D
+var graphics_quality := "LOW"
+var stadium_enabled := true
+var fps_optimization := false
+var adaptive_controls := true
+var match_started := false
 
 
 func _ready() -> void:
@@ -41,11 +47,19 @@ func _ready() -> void:
 	for player: MatchPlayer in home_players + away_players:
 		player.collision_layer = 4
 		player.collision_mask = 5
-	add_child(Stadium.new())
+	stadium_instance = Stadium.new()
+	stadium_instance.name = "Stadium"
+	add_child(stadium_instance)
 	var settings_error := camera_settings.load("user://floodlight_settings.cfg")
 	if settings_error == OK:
 		camera_height = clampf(float(camera_settings.get_value("camera", "height", 31.0)), 22.0, 44.0)
+	graphics_quality = str(camera_settings.get_value("graphics", "quality", "LOW"))
+	stadium_enabled = bool(camera_settings.get_value("graphics", "stadium", true))
+	fps_optimization = bool(camera_settings.get_value("performance", "fps_optimization", false))
+	adaptive_controls = bool(camera_settings.get_value("controls", "adaptive", true))
 	touch_controls.camera_height_changed.connect(_on_camera_height_changed)
+	touch_controls.pause_pressed.connect(_pause_match)
+	touch_controls.set_adaptive_layout(adaptive_controls)
 	touch_controls.set_camera_height(camera_height)
 	_create_guides()
 	touch_controls.pass_released.connect(_release.bind("pass"))
@@ -54,15 +68,100 @@ func _ready() -> void:
 	menu = Menu.new()
 	menu.name = "Menu"
 	menu.started.connect(_on_match_start)
+	menu.kickoff_requested.connect(_begin_kickoff)
+	menu.resumed.connect(_resume_match)
+	menu.settings_changed.connect(_apply_game_settings)
+	menu.quit_to_title.connect(_return_to_title)
 	add_child(menu)
 	touch_controls.visible = false
+	_apply_game_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
 	get_tree().paused = true
 
 
 func _on_match_start(level: int) -> void:
 	difficulty = level
+	_prepare_kickoff()
 	touch_controls.visible = true
+	get_tree().paused = true
+	menu.show_kickoff()
+
+
+func _prepare_kickoff() -> void:
+	_reset_positions()
+	_select_player(9)
+	var taker: MatchPlayer = home_players[9]
+	taker.global_position = Vector3(0.0, 0.0, -1.35)
+	taker.velocity = Vector3.ZERO
+	taker.move_direction = Vector3.ZERO
+	_face_forward()
+	ball.global_position = Vector3(0.0, 0.2, 0.0)
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	ball.freeze = true
+	ball_owner = taker
+	owned_time = 0.0
+	last_touch_home = true
+	match_started = false
+	if hud_label:
+		hud_label.text = "FLOODLIGHT  •  KICK-OFF\nPass or shoot to start play."
+
+
+func _begin_kickoff() -> void:
+	if match_started:
+		return
+	match_started = true
 	get_tree().paused = false
+	if hud_label:
+		hud_label.text = "FLOODLIGHT  •  KICK-OFF"
+
+
+func _pause_match() -> void:
+	if not match_started or get_tree().paused:
+		return
+	get_tree().paused = true
+	menu.show_pause()
+
+
+func _resume_match() -> void:
+	if match_started:
+		get_tree().paused = false
+
+
+func _return_to_title() -> void:
+	match_started = false
+	_reset_positions()
+	touch_controls.visible = false
+	get_tree().paused = true
+	menu.show_title()
+
+
+func _apply_game_settings(graphics: String, show_stadium: bool, optimize_fps: bool, adaptive: bool) -> void:
+	graphics_quality = graphics
+	stadium_enabled = show_stadium
+	fps_optimization = optimize_fps
+	adaptive_controls = adaptive
+	if is_instance_valid(stadium_instance):
+		stadium_instance.visible = stadium_enabled
+	var sunlight := get_node_or_null("Sunlight") as DirectionalLight3D
+	if sunlight:
+		sunlight.shadow_enabled = graphics_quality == "HIGH" and not fps_optimization
+	Engine.max_fps = 30 if fps_optimization else 60
+	if touch_controls:
+		touch_controls.set_adaptive_layout(adaptive_controls)
+	camera_settings.set_value("graphics", "quality", graphics_quality)
+	camera_settings.set_value("graphics", "stadium", stadium_enabled)
+	camera_settings.set_value("performance", "fps_optimization", fps_optimization)
+	camera_settings.set_value("controls", "adaptive", adaptive_controls)
+	camera_settings.save("user://floodlight_settings.cfg")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if match_started and not get_tree().paused:
+			_pause_match()
+		elif get_tree().paused and menu and menu._page == "pause":
+			_resume_match()
+			menu.visible = false
 
 
 # Spread the formation to fit the bigger pitch.

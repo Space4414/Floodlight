@@ -11,6 +11,8 @@ signal tackle_pressed
 signal reset_pressed
 signal sprint_changed(held: bool)
 signal camera_height_changed(height: float)
+signal pause_pressed
+var adaptive_layout := true
 
 const STICK_RADIUS := 105.0
 
@@ -37,7 +39,7 @@ func _ready() -> void:
 	add_child(_root)
 	_base = _circle(230.0, Color(0.12, 0.15, 0.18, 0.55))
 	_knob = _circle(100.0, Color(0.82, 0.86, 0.9, 0.88))
-	for entry in [["PASS", 170.0], ["SHOOT", 185.0], ["SWITCH", 125.0], ["PRESS", 140.0], ["TACKLE", 150.0], ["SPRINT", 150.0], ["RESET", 90.0]]:
+	for entry in [["PAUSE", 105.0], ["PASS", 170.0], ["SHOOT", 185.0], ["SWITCH", 125.0], ["PRESS", 140.0], ["TACKLE", 150.0], ["SPRINT", 150.0], ["RESET", 90.0], ["PAUSE", 105.0]]:
 		var button := _circle(entry[1], Color(0.10, 0.13, 0.19, 0.85))
 		button.name = entry[0]
 		var label := Label.new()
@@ -102,12 +104,19 @@ func _circle(diameter: float, color: Color) -> Panel:
 
 func _layout() -> void:
 	var s := get_viewport().get_visible_rect().size
-	_base.position = Vector2(60, s.y - 280)
+	var scale_factor := clampf(minf(s.x / 1280.0, s.y / 720.0), 0.55, 1.0) if adaptive_layout else 1.0
+	_base.scale = Vector2.ONE * scale_factor
+	_knob.scale = Vector2.ONE * scale_factor
+	for key in _buttons:
+		_buttons[key].scale = Vector2.ONE * scale_factor
+	_camera_toggle.scale = Vector2.ONE * scale_factor
+	_camera_panel.scale = Vector2.ONE * scale_factor
+	_base.position = Vector2(s.x * 0.055, s.y * 0.56)
 	_stick_origin = _base.position + _base.size * 0.5
 	var centres := {
-		"SHOOT": Vector2(s.x - 130, s.y - 200), "PASS": Vector2(s.x - 325, s.y - 115),
-		"SWITCH": Vector2(s.x - 150, s.y - 400), "PRESS": Vector2(s.x - 325, s.y - 305),
-		"SPRINT": Vector2(s.x - 505, s.y - 110), "TACKLE": Vector2(s.x - 510, s.y - 305), "RESET": Vector2(s.x - 70, 70)}
+		"SHOOT": Vector2(s.x * 0.91, s.y * 0.72), "PASS": Vector2(s.x * 0.77, s.y * 0.86),
+		"SWITCH": Vector2(s.x * 0.91, s.y * 0.43), "PRESS": Vector2(s.x * 0.77, s.y * 0.57),
+		"SPRINT": Vector2(s.x * 0.61, s.y * 0.86), "TACKLE": Vector2(s.x * 0.61, s.y * 0.57), "RESET": Vector2(s.x - 70, 70), "PAUSE": Vector2(s.x - 190, 70)}
 	for key in centres:
 		_buttons[key].position = centres[key] - _buttons[key].size * 0.5
 	_camera_toggle.position = Vector2(s.x - 250.0, 22.0)
@@ -173,6 +182,7 @@ func _touch(finger: int, at: Vector2, down: bool) -> void:
 				"TACKLE": tackle_pressed.emit()
 				"SPRINT": sprint_changed.emit(true)
 				"RESET": reset_pressed.emit()
+				"PAUSE": pause_pressed.emit()
 			return
 	var s := get_viewport().get_visible_rect().size
 	if _stick_finger == -1 and at.x < s.x * 0.45 and at.y > s.y * 0.35:
@@ -213,3 +223,8 @@ func set_camera_height(value: float) -> void:
 	var height := clampf(value, 22.0, 44.0)
 	_camera_slider.set_value_no_signal(height)
 	_camera_label.text = "CAMERA HEIGHT %d m" % int(round(height))
+
+
+func set_adaptive_layout(enabled: bool) -> void:
+	adaptive_layout = enabled
+	_layout()
