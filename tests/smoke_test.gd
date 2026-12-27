@@ -84,12 +84,23 @@ func _run_smoke_test() -> void:
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
-	var rig := controlled_player.get_node_or_null("Model/HumanoidSkeleton") as Skeleton3D
-	if rig == null or rig.get_bone_count() != 13 or rig.get_node_or_null("Body") == null:
-		_fail("Players need a skinned body on a 13-bone rig.")
+	var rig := controlled_player.get_node_or_null("Model/XBot/Skeleton3D") as Skeleton3D
+	var xbot_player := controlled_player.get_node_or_null("Model/XBot/AnimationPlayer") as AnimationPlayer
+	if rig == null or rig.get_bone_count() < 60:
+		_fail("Players need the imported X Bot humanoid skeleton.")
 		return
-	if rig.get_bone_global_pose(rig.find_bone("Head")).origin.y < 1.4:
-		_fail("Bones are collapsed; the model would display wrongly.")
+	if xbot_player == null or xbot_player.get_animation_list().size() < 54:
+		_fail("The shared X Bot animation library must contain all 54 clips.")
+		return
+	if not xbot_player.has_animation("floodlight_jog_forward") or not xbot_player.has_animation("floodlight_goalkeeper_diving_save"):
+		_fail("The X Bot locomotion or goalkeeper clips are missing.")
+		return
+	if rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y < 1.4:
+		_fail("X Bot bones are collapsed; the model would display wrongly.")
+		return
+	controlled_player.play_action("pass", 0.12)
+	if not xbot_player.current_animation.contains("kick_soccerball"):
+		_fail("Pass actions are not selecting the Mixamo kick animation.")
 		return
 	controlled_player.start_ragdoll(Vector3(2.5, 0.0, 0.8), 0.9)
 	for frame in 30:
