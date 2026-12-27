@@ -138,6 +138,12 @@ func _run_smoke_test() -> void:
 	if match_ball_body.global_position.distance_to(match_scene.selected_player.global_position) > 1.85:
 		_fail("The ball must remain within dribbling distance when the player changes direction.")
 		return
+	match_scene.selected_player.move_direction = Vector3(0.0, 0.0, -1.0)
+	match_scene._update_dribble_control(match_ball_body.global_position.distance_to(match_scene.selected_player.global_position))
+	await physics_frame
+	if match_ball_body.global_position.distance_to(match_scene.selected_player.global_position) > 1.85:
+		_fail("The ball must stay controllable after the joystick direction changes again.")
+		return
 
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
