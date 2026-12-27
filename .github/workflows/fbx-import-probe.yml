@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   probe:
@@ -118,3 +118,20 @@ jobs:
           path: build/floodlight_xbot/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish validated X Bot GLB to the development branch
+        if: steps.assets.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/players
+          cp build/floodlight_xbot/floodlight_xbot.glb assets/players/floodlight_xbot.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/players/floodlight_xbot.glb
+          if git diff --cached --quiet; then
+            echo "Generated X Bot GLB is already up to date."
+            exit 0
+          fi
+          git commit -m "Add validated X Bot player model and animation pack"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
