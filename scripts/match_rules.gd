@@ -294,6 +294,35 @@ func _pass_ball() -> void:
 		receive_timer = 4.0
 
 
+# Compatibility helper retained for the automated directional-pass checks.
+func _choose_pass_receiver(direction: Vector3, directional: bool) -> MatchPlayer:
+	var forward := _flat(direction).normalized()
+	var team: Array[MatchPlayer] = home_players if selected_player.is_home_team else away_players
+	var best: MatchPlayer
+	var fallback: MatchPlayer
+	var best_score := INF
+	var fallback_distance := INF
+	for mate: MatchPlayer in team:
+		if mate == selected_player or mate.is_goalkeeper:
+			continue
+		var offset := _flat(mate.global_position - ball.global_position)
+		var distance := offset.length()
+		if distance < 1.0 or distance > 48.0:
+			continue
+		if distance < fallback_distance:
+			fallback_distance = distance
+			fallback = mate
+		var angle := forward.angle_to(offset.normalized())
+		if directional and angle > 1.22:
+			continue
+		var progress := offset.z * (1.0 if selected_player.is_home_team else -1.0)
+		var score := distance + angle * (23.0 if directional else 0.0) - progress * 0.045
+		if score < best_score:
+			best_score = score
+			best = mate
+	return best if best != null else fallback
+
+
 func _shoot_ball() -> void:
 	var direction := _flat(_shot_target() - ball.global_position).normalized()
 	_kick(direction * lerpf(21.0, 34.0, power) + Vector3.UP * lerpf(2.0, 6.0, power))
