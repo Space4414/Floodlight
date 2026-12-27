@@ -1,0 +1,87 @@
+name: FBX native-import compatibility probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Import X Bot and all 54 animation FBXs with Godot 4.8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Floodlight
+        uses: actions/checkout@v4
+
+      - name: Download the private-use animation pack
+        shell: bash
+        env:
+          FBX_ASSET_URL: ${{ secrets.FLOODLIGHT_FBX_ZIP_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FBX_ASSET_URL" ]; then
+            echo "::error::Add a repository Actions secret named FLOODLIGHT_FBX_ZIP_URL containing a temporary direct-download link to the supplied FBX ZIP, then rerun this workflow."
+            exit 1
+          fi
+          DOWNLOAD_URL="$(python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse, parse_qs
+          url = os.environ["FBX_ASSET_URL"].strip()
+          parsed = urlparse(url)
+          if parsed.netloc.lower().endswith("drive.google.com"):
+              file_id = ""
+              parts = parsed.path.split("/")
+              if "d" in parts:
+                  i = parts.index("d")
+                  if i + 1 < len(parts):
+                      file_id = parts[i + 1]
+              if not file_id:
+                  file_id = parse_qs(parsed.query).get("id", [""])[0]
+              if file_id:
+                  url = "https://drive.google.com/uc?export=download&id=" + file_id
+          print(url)
+          PY
+          )"
+          echo "::add-mask::$DOWNLOAD_URL"
+          curl --fail --location --retry 2 --silent --show-error \
+            "$DOWNLOAD_URL" --output /tmp/floodlight-fbx-pack.zip
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path, PurePosixPath
+          archive = Path("/tmp/floodlight-fbx-pack.zip")
+          if not zipfile.is_zipfile(archive):
+              raise SystemExit("The supplied link did not return a ZIP archive.")
+          out = Path("assets/_fbx_probe")
+          out.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              files = [i for i in z.infolist()
+                       if not i.is_dir() and PurePosixPath(i.filename).name.lower().endswith(".fbx")]
+              names = [PurePosixPath(i.filename).name for i in files]
+              if len(files) != 55 or "X Bot.fbx" not in names:
+                  raise SystemExit(f"Expected X Bot.fbx plus 54 animation FBXs; found {len(files)} FBX files.")
+              if len(set(names)) != len(names):
+                  raise SystemExit("The ZIP contains duplicate FBX filenames.")
+              for info, name in zip(files, names):
+                  target = out / name
+                  with z.open(info) as src, target.open("wb") as dst:
+                      dst.write(src.read())
+          print("Extracted X Bot.fbx and 54 animation FBXs for this temporary CI run.")
+          PY
+
+      - name: Install Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget --quiet https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -O /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+          sudo ln -s /tmp/godot/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import FBX files with Godot's native importer
+        run: godot --headless --path . --editor --import
+
+      - name: Verify X Bot rig and all animation scenes
+        run: godot --headless --path . --script res://tests/fbx_import_probe.gd
