@@ -113,6 +113,50 @@ func _build() -> void:
 		_fail("Could not attach shared animation library (error %d)." % library_error)
 		return
 
+	# Export a self-contained GLB so the game does not depend on the temporary
+	# FBX source files or editor-generated .godot/imported cache.
+	var gltf_document := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var gltf_append_error := gltf_document.append_from_scene(model, gltf_state)
+	if gltf_append_error != OK:
+		_fail("Could not prepare X Bot GLB export (error %d)." % gltf_append_error)
+		return
+	var glb_path := OUTPUT_DIR.path_join("floodlight_xbot.glb")
+	var gltf_write_error := gltf_document.write_to_filesystem(gltf_state, glb_path)
+	if gltf_write_error != OK:
+		_fail("Could not write self-contained X Bot GLB (error %d)." % gltf_write_error)
+		return
+
+	# Re-open the exported GLB before publishing it. This catches missing
+	# skeleton data or animation clips that were silently dropped by export.
+	var verify_document := GLTFDocument.new()
+	var verify_state := GLTFState.new()
+	var verify_import_error := verify_document.append_from_file(glb_path, verify_state)
+	if verify_import_error != OK:
+		_fail("Could not re-import generated X Bot GLB (error %d)." % verify_import_error)
+		return
+	var verified_scene := verify_document.generate_scene(verify_state)
+	if verified_scene == null:
+		_fail("Generated X Bot GLB did not produce a scene.")
+		return
+	var verified_skeleton := _find_skeleton(verified_scene)
+	var verified_player := _find_animation_player(verified_scene)
+	if verified_skeleton == null or verified_skeleton.get_bone_count() < 60:
+		_fail("Generated GLB lost the X Bot skeleton.")
+		return
+	if verified_player == null:
+		_fail("Generated GLB lost its AnimationPlayer.")
+		return
+	var verified_clips := 0
+	for verified_name in verified_player.get_animation_list():
+		var verified_animation := verified_player.get_animation(verified_name)
+		if verified_animation != null and verified_animation.get_track_count() > 0:
+			verified_clips += 1
+	if verified_clips < 54:
+		_fail("Generated GLB contains only %d animation clips; expected at least 54." % verified_clips)
+		return
+	verified_scene.free()
+
 	var library_path := OUTPUT_DIR.path_join("floodlight_animations.tres")
 	var scene_path := OUTPUT_DIR.path_join("floodlight_xbot.tscn")
 	var save_library := ResourceSaver.save(library, library_path)
@@ -129,7 +173,9 @@ func _build() -> void:
 		_fail("Could not save the reusable X Bot scene (error %d)." % save_scene)
 		return
 
-	print("PASS: Built reusable X Bot scene with %d clips, %d retargeted tracks, and %d unmatched bone tracks." % [imported_clips, retargeted_tracks, unmatched_tracks])
+	print("PASS: Built self-contained X Bot GLB with %d clips, %d retargeted tracks, and %d unmatched bone tracks." % [imported_clips, retargeted_tracks, unmatched_tracks])
+	print("Verified GLB clips: %d" % verified_clips)
+	print("GLB: " + glb_path)
 	print("Scene: " + scene_path)
 	print("Animation library: " + library_path)
 	model.free()
