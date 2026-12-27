@@ -13,6 +13,7 @@ func _run_smoke_test() -> void:
 	var match_scene := packed_scene.instantiate()
 	root.add_child(match_scene)
 	await process_frame
+	match_scene.menu.start(1)
 
 	var home_team := match_scene.get_node_or_null("HomeTeam")
 	var away_team := match_scene.get_node_or_null("AwayTeam")
@@ -129,9 +130,9 @@ func _run_smoke_test() -> void:
 		return
 
 	# Each case: ball position, last touch by home, expected restart, home takes it.
-	for case in [[Vector3(20, 0.2, 54), false, "CORNER", true], [Vector3(20, 0.2, 54), true, "GOAL KICK", false],
-			[Vector3(-20, 0.2, -54), true, "CORNER", false], [Vector3(-20, 0.2, -54), false, "GOAL KICK", true],
-			[Vector3(35, 0.2, 0), false, "KICK-IN", true]]:
+	for case in [[Vector3(20, 0.2, 59), false, "CORNER", true], [Vector3(20, 0.2, 59), true, "GOAL KICK", false],
+			[Vector3(-20, 0.2, -59), true, "CORNER", false], [Vector3(-20, 0.2, -59), false, "GOAL KICK", true],
+			[Vector3(39, 0.2, 0), false, "KICK-IN", true]]:
 		match_ball_body.global_position = case[0]
 		match_scene.last_touch_home = case[1]
 		match_scene._update_goal_detection()
