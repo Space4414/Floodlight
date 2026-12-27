@@ -6,8 +6,8 @@ class_name MatchPlayer
 @export var acceleration: float = 18.0
 @export var turn_speed: float = 10.0
 @export var sprint_multiplier: float = 1.55
-@export var sprint_drain_per_second: float = 24.0
-@export var stamina_recovery_per_second: float = 17.0
+@export var sprint_drain_per_second: float = 7.0
+@export var stamina_recovery_per_second: float = 14.0
 
 var stamina: float = 100.0
 var sprinting: bool = false
@@ -173,6 +173,7 @@ func start_ragdoll(impulse: Vector3, duration: float = 0.95) -> void:
 
 func reset_state() -> void:
 	is_ragdolled = false
+	stamina = 100.0
 	action_time = 0.0
 	animation_action = "idle"
 	if model:
@@ -188,8 +189,8 @@ func _physics_process(delta: float) -> void:
 	desired.y = 0.0
 	if desired.length_squared() > 1.0:
 		desired = desired.normalized()
-	var can_sprint := sprinting and desired.length_squared() > 0.01 and stamina > 0.0
-	var effective_speed := move_speed * PACE * (sprint_multiplier if can_sprint else 1.0)
+	var can_sprint := sprinting and desired.length_squared() > 0.01 
+	var effective_speed := move_speed * PACE * (lerpf(1.3, sprint_multiplier, clampf(stamina / 40.0, 0.0, 1.0)) if can_sprint else 1.0)
 	if can_sprint:
 		stamina = maxf(0.0, stamina - sprint_drain_per_second * delta)
 	else:

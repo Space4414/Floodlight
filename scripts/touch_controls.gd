@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Multi-touch landscape controls: the stick and buttons work at the same time.
 signal joystick_changed(direction: Vector2)
 signal pass_pressed
+signal kick_pressed(kind: String)
+signal kick_released(kind: String)
 signal shoot_pressed
 signal pass_released
 signal shoot_released
@@ -39,7 +41,7 @@ func _ready() -> void:
 	add_child(_root)
 	_base = _circle(230.0, Color(0.12, 0.15, 0.18, 0.55))
 	_knob = _circle(100.0, Color(0.82, 0.86, 0.9, 0.88))
-	for entry in [["PAUSE", 105.0], ["PASS", 170.0], ["SHOOT", 185.0], ["SWITCH", 125.0], ["PRESS", 140.0], ["TACKLE", 150.0], ["SPRINT", 150.0], ["RESET", 90.0]]:
+	for entry in [["PAUSE", 105.0], ["PASS", 170.0], ["SHOOT", 185.0], ["SWITCH", 125.0], ["PRESS", 140.0], ["TACKLE", 150.0], ["SPRINT", 150.0], ["RESET", 90.0], ["THROUGH", 135.0], ["LOB", 135.0], ["LOB THRU", 135.0]]:
 		var button := _circle(entry[1], Color(0.10, 0.13, 0.19, 0.85))
 		button.name = entry[0]
 		var label := Label.new()
@@ -116,7 +118,8 @@ func _layout() -> void:
 	var centres := {
 		"SHOOT": Vector2(s.x * 0.91, s.y * 0.72), "PASS": Vector2(s.x * 0.77, s.y * 0.86),
 		"SWITCH": Vector2(s.x * 0.91, s.y * 0.43), "PRESS": Vector2(s.x * 0.77, s.y * 0.57),
-		"SPRINT": Vector2(s.x * 0.61, s.y * 0.86), "TACKLE": Vector2(s.x * 0.61, s.y * 0.57), "RESET": Vector2(s.x - 70, 70), "PAUSE": Vector2(s.x - 190, 70)}
+		"SPRINT": Vector2(s.x * 0.61, s.y * 0.86), "TACKLE": Vector2(s.x * 0.61, s.y * 0.57), "RESET": Vector2(s.x - 70, 70), "PAUSE": Vector2(s.x - 330, 70),
+		"THROUGH": Vector2(s.x * 0.77, s.y * 0.57), "LOB": Vector2(s.x * 0.61, s.y * 0.57), "LOB THRU": Vector2(s.x * 0.69, s.y * 0.32)}
 	for key in centres:
 		_buttons[key].position = centres[key] - _buttons[key].size * 0.5
 	_camera_toggle.position = Vector2(s.x - 250.0, 22.0)
@@ -133,6 +136,8 @@ func set_defending_state(defending: bool) -> void:
 func _show_defending() -> void:
 	_buttons["PRESS"].visible = _defending
 	_buttons["TACKLE"].visible = _defending
+	for key in ["THROUGH", "LOB", "LOB THRU"]:
+		_buttons[key].visible = not _defending
 	if not _defending:
 		press_changed.emit(false)
 
@@ -167,6 +172,8 @@ func _touch(finger: int, at: Vector2, down: bool) -> void:
 				pass_released.emit()
 			elif released.name == "SHOOT":
 				shoot_released.emit()
+			if released.name in ["THROUGH", "LOB", "LOB THRU"]:
+				kick_released.emit(String(released.name))
 			_held.erase(finger)
 		return
 	for key in _buttons:
@@ -174,6 +181,8 @@ func _touch(finger: int, at: Vector2, down: bool) -> void:
 		if button.visible and at.distance_to(button.position + button.size * 0.5) <= button.size.x * 0.55:
 			_held[finger] = button
 			button.modulate = Color(1.6, 1.6, 2.0)
+			if key in ["THROUGH", "LOB", "LOB THRU"]:
+				kick_pressed.emit(key)
 			match key:
 				"PASS": pass_pressed.emit()
 				"SHOOT": shoot_pressed.emit()

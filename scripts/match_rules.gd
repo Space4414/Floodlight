@@ -29,6 +29,9 @@ var difficulty := 1
 var loose_time := 0.0
 # Sideways bend and downward dip (m/s²) still acting on the ball in flight.
 var spin := Vector3.ZERO
+var lofted := false
+var landing := Vector3.ZERO
+var landing_marker: MeshInstance3D
 var menu: CanvasLayer
 var smart_switch_pending := false
 var camera_height := 31.0
@@ -66,6 +69,17 @@ func _ready() -> void:
 	_create_guides()
 	touch_controls.pass_released.connect(_release.bind("pass"))
 	touch_controls.shoot_released.connect(_release.bind("shoot"))
+	touch_controls.kick_pressed.connect(_on_kick_pressed)
+	touch_controls.kick_released.connect(_release)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.9
+	torus.outer_radius = 1.25
+	landing_marker = MeshInstance3D.new()
+	landing_marker.mesh = torus
+	landing_marker.material_override = _make_material(Color(1.0, 0.2, 0.55))
+	landing_marker.scale.y = 0.15
+	landing_marker.visible = false
+	add_child(landing_marker)
 	_face_forward()
 	menu = Menu.new()
 	menu.name = "Menu"
@@ -202,6 +216,7 @@ func _physics_process(delta: float) -> void:
 	_update_camera(delta)
 	_update_charge(delta)
 	_update_guides()
+	_update_landing()
 
 
 func _screen_input() -> Vector3:
@@ -249,6 +264,9 @@ func _update_possession(delta: float) -> void:
 		for player: MatchPlayer in home_players + away_players:
 			var reach := (2.15 if player.animation_action == "dive" else 1.2) if player.is_goalkeeper else (1.35 if player == receiver_player else 1.0)
 			var height := 2.3 if player.is_goalkeeper else 1.4
+			if lofted and ball.linear_velocity.y < 0.0 and _flat(player.global_position - landing).length() < 2.0:
+				reach = maxf(reach, 1.8)
+				height = 2.2
 			var distance := _dist(player, ball)
 			if not lockout.has(player) and not player.is_ragdolled and distance < reach and distance < best_distance and ball.global_position.y < height:
 				best = player
@@ -306,7 +324,7 @@ func _give_ball(player: MatchPlayer) -> void:
 func _heavy_touch(player: MatchPlayer) -> bool:
 	if player.is_goalkeeper:
 		return false
-	var relative := _flat(ball.linear_velocity - player.velocity)
+	var relative := _flat(ball.linear_velocity - player.velocity) * (0.5 if lofted else 1.0)
 	var facing := _facing(player)
 	var awkward := 0.2 if facing.dot(relative.normalized()) > 0.3 else 0.0
 	var chance := clampf((relative.length() - 15.0) / 20.0, 0.0, 0.5) + (awkward if relative.length() > 11.0 else 0.0)
@@ -350,6 +368,7 @@ func _kick(velocity: Vector3) -> void:
 	ball.linear_velocity = velocity
 	ball.angular_velocity = Vector3.ZERO
 	spin = Vector3.ZERO
+	lofted = false
 	last_touch_home = kicker.is_home_team
 	smart_switch_pending = true
 	power = 0.4
@@ -358,7 +377,8 @@ func _kick(velocity: Vector3) -> void:
 # --- Controls -------------------------------------------------------------
 
 func _update_player_control() -> void:
-	touch_controls.set_defending_state(ball_owner == null or not ball_owner.is_home_team)
+	var our_pass := ball_owner == null and receiver_player != null and receiver_player.is_home_team
+	touch_controls.set_defending_state(not our_pass and (ball_owner == null or not ball_owner.is_home_team))
 	if switch_requested or Input.is_action_just_pressed("switch_player"):
 		switch_requested = false
 		_switch_player()
@@ -374,10 +394,10 @@ func _update_player_control() -> void:
 	if buffered != "" and ball_owner == selected_player:
 		var kind := buffered
 		buffered = ""
-		if kind == "pass":
-			_pass_ball()
-		else:
+		if kind == "shoot":
 			_shoot_ball()
+		else:
+			_pass_ball(kind)
 	elif buffered != "" and receiver_player != selected_player:
 		buffered = ""
 
@@ -457,7 +477,22 @@ func _smart_switch_to_loose_ball() -> void:
 		_select_player(home_players.find(best))
 
 
+# Where a ball in the air will come down.
+func _update_landing() -> void:
+	var height := ball.global_position.y - 0.2
+	var rising := ball.linear_velocity.y
+	if ball_owner != null or restart_kind != "" or (height < 0.3 and rising < 1.0):
+		lofted = false
+	if lofted:
+		var time := (rising + sqrt(maxf(0.0, rising * rising + 19.6 * height))) / 9.8
+		landing = _flat(ball.global_position + ball.linear_velocity * time * maxf(0.8, 1.0 - 0.06 * time))
+		landing_marker.global_position = landing + Vector3(0, 0.08, 0)
+	landing_marker.visible = lofted
+
+
 func _intercept(player: MatchPlayer) -> Vector3:
+	if lofted:
+		return landing
 	var meet := ball.global_position
 	var velocity := _flat(ball.linear_velocity)
 	for i in range(1, 26):
@@ -476,8 +511,10 @@ func _update_receiving(delta: float) -> void:
 		receiver_player = null
 		smart_switch_pending = true
 		return
-	receiver_player.move_direction = _flat(_intercept(receiver_player) - receiver_player.global_position).normalized()
-	receiver_player.sprinting = false
+	var run := _flat(_intercept(receiver_player) - receiver_player.global_position)
+	# Get under the ball and wait; sprint only when there is ground to cover.
+	receiver_player.move_direction = run.normalized() if run.length() > 0.5 else Vector3.ZERO
+	receiver_player.sprinting = run.length() > 3.0
 
 
 # --- AI -------------------------------------------------------------------
@@ -489,6 +526,10 @@ func _team(is_home: bool) -> Array[MatchPlayer]:
 
 func _own_goal(is_home: bool) -> Vector3:
 	return Vector3(0, 0, -FIELD_HALF_LENGTH if is_home else FIELD_HALF_LENGTH)
+
+
+func _dist_to(player: MatchPlayer, point: Vector3) -> float:
+	return _flat(player.global_position - point).length()
 
 
 func _nearest(players: Array, point: Vector3) -> MatchPlayer:
@@ -519,7 +560,8 @@ func _run_team(is_home: bool) -> void:
 	var side := 1.0 if is_home else -1.0
 	var team := _team(is_home)
 	var rivals := _team(not is_home)
-	var attacking := ball_owner != null and ball_owner.is_home_team == is_home
+	var our_pass := ball_owner == null and receiver_player != null and receiver_player.is_home_team == is_home
+	var attacking := our_pass or (ball_owner != null and ball_owner.is_home_team == is_home)
 	var goal := _own_goal(is_home)
 	var ball_up := ball.global_position.z * side
 	var free: Array = []
@@ -559,6 +601,24 @@ func _run_team(is_home: bool) -> void:
 			free.erase(helper)
 			var wing := 1.0 if helper.global_position.x > ball_owner.global_position.x else -1.0
 			_go(helper, ball_owner.global_position + Vector3(wing * 9.0, 0, side * 4.0), 5.4)
+
+	# A pass is on its way: two defenders race to where they can cut it out.
+	if ball_owner == null and not attacking and loose_time > 0.4 - difficulty * 0.1:
+		for n in 2:
+			var hunter: MatchPlayer
+			var quickest := INF
+			for player: MatchPlayer in free:
+				var time := _dist_to(player, _intercept(player)) / (player.move_speed * MatchPlayer.PACE)
+				if time < quickest:
+					quickest = time
+					hunter = player
+			if hunter == null:
+				break
+			free.erase(hunter)
+			var meet := _intercept(hunter)
+			if n == 1:
+				meet += _flat(goal - meet).normalized() * 4.0
+			_go(hunter, meet, 6.0, 2.0)
 
 	var line := clampf(ball_up - (22.0 if attacking else 13.0), -FIELD_HALF_LENGTH + 9.0, 8.0 if attacking else -4.0)
 	var offside := ball_up
@@ -697,22 +757,35 @@ func _keep_goal(keeper: MatchPlayer) -> void:
 
 # --- Passing and shooting -------------------------------------------------
 
-func _pass_plan() -> Dictionary:
+# kind: "pass", "THROUGH" (into space), "LOB" (to feet, in the air) or "LOB THRU".
+func _pass_plan(kind: String = "pass") -> Dictionary:
+	var through := kind in ["THROUGH", "LOB THRU"]
+	var side := 1.0 if selected_player.is_home_team else -1.0
 	var best: MatchPlayer
 	var best_score := INF
-	for mate: MatchPlayer in home_players if selected_player.is_home_team else away_players:
-		if mate == selected_player:
+	for mate: MatchPlayer in _team(selected_player.is_home_team):
+		if mate == selected_player or mate.is_goalkeeper:
 			continue
 		var offset := _flat(mate.global_position - ball.global_position)
 		var angle := aim.angle_to(offset.normalized())
-		var score := absf(offset.length() - 8.0 - power * 35.0) + angle * 45.0
-		if angle < 0.8 and offset.length() < 55.0 and score < best_score:
+		var wanted := 8.0 + power * 35.0 + (10.0 if kind.begins_with("LOB") else 0.0)
+		var score := absf(offset.length() - wanted) + angle * 45.0
+		if through:
+			score -= (mate.global_position.z - selected_player.global_position.z) * side * 0.5
+		if angle < (1.1 if through else 0.8) and offset.length() < 55.0 and score < best_score:
 			best_score = score
 			best = mate
 	var target := ball.global_position + aim * (8.0 + power * 30.0)
 	if best != null:
 		var distance := _flat(best.global_position - ball.global_position).length()
 		target = best.global_position + _flat(best.velocity) * distance / 22.0
+		if through:
+			# Into the space ahead of the runner: toward goal, bent by the stick.
+			var run := (Vector3(0, 0, side) + aim * 0.7).normalized()
+			target = best.global_position + run * (7.0 + power * 12.0)
+	target.x = clampf(target.x, -FIELD_HALF_WIDTH + 2.0, FIELD_HALF_WIDTH - 2.0)
+	target.z = clampf(target.z, -FIELD_HALF_LENGTH + 3.0, FIELD_HALF_LENGTH - 3.0)
+	target.y = 0.0
 	return {"receiver": best, "target": target}
 
 
@@ -725,24 +798,27 @@ func _shot_target() -> Vector3:
 	return Vector3(corner * 2.9, 0.0, goal_side * FIELD_HALF_LENGTH)
 
 
-func _pass_ball() -> void:
-	var plan := _pass_plan()
+func _pass_ball(kind: String = "pass") -> void:
+	var plan := _pass_plan(kind)
 	var mate: MatchPlayer = plan.receiver
 	var offset := _flat(plan.target - ball.global_position)
-	var speed := clampf(8.0 + offset.length() * 0.45, 10.0, 23.0) * lerpf(0.9, 1.2, power)
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
-	if kicker != null:
-		kicker.play_action("pass", 0.38)
-	var lofted := maxf(0.0, power - 0.7)
-	_kick(offset.normalized() * speed + Vector3.UP * (0.6 + lofted * 10.0))
-	if lofted > 0.0:
-		spin = Vector3.DOWN * lofted * 8.0
+	kicker.play_action("pass", 0.42)
+	if kind.begins_with("LOB"):
+		var flight := 1.0 + offset.length() / 40.0
+		var flat := offset / flight * (1.0 + 0.06 * flight)
+		_kick(flat + Vector3.UP * (4.9 * flight - ball.global_position.y / flight))
+		lofted = true
+		landing = plan.target
+	else:
+		var speed := clampf(8.0 + offset.length() * 0.45, 10.0, 23.0) * lerpf(0.9, 1.2, power)
+		if kind == "THROUGH":
+			speed = clampf(9.0 + offset.length() * 0.4, 11.0, 21.0)
+		_kick(offset.normalized() * speed + Vector3.UP * 0.5)
 	if mate != null and mate.is_home_team and not mate.is_goalkeeper:
-		# Switch on the kick, not when the receiver eventually controls the ball.
 		_select_player(home_players.find(mate))
 		receiver_player = mate
-		receive_timer = 4.0
-		smart_switch_pending = false
+		receive_timer = 5.0
 
 
 func _shoot_ball() -> void:
@@ -866,6 +942,11 @@ func _on_pass_requested() -> void:
 	charge = 0.0
 
 
+func _on_kick_pressed(kind: String) -> void:
+	charging = kind
+	charge = 0.0
+
+
 func _on_shoot_requested() -> void:
 	charging = "shoot"
 	charge = 0.0
@@ -878,8 +959,10 @@ func _release(kind: String) -> void:
 	power = charge
 	if kind == "pass":
 		pass_requested = true
-	else:
+	elif kind == "shoot":
 		shoot_requested = true
+	else:
+		buffered = kind
 
 
 func _update_charge(delta: float) -> void:
@@ -933,10 +1016,10 @@ func _update_guides() -> void:
 	ring.rotation.y = atan2(aim.x, aim.z)
 	pass_line.visible = false
 	shot_line.visible = false
-	if charging == "pass":
-		_draw_line(pass_line, _pass_plan().target)
-	elif charging == "shoot":
+	if charging == "shoot":
 		_draw_line(shot_line, _shot_target())
+	elif charging != "":
+		_draw_line(pass_line, _pass_plan("pass" if charging == "pass" else charging).target)
 
 
 func _update_goal_detection() -> void:
@@ -1068,6 +1151,7 @@ func _face_forward() -> void:
 func _reset_positions() -> void:
 	restart_kind = ""
 	spin = Vector3.ZERO
+	lofted = false
 	receiver_player = null
 	ball_owner = null
 	charging = ""
