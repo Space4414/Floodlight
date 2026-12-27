@@ -31,6 +31,8 @@ var fall_axis := Vector3.RIGHT
 var dive_side: float = 1.0
 
 const MODEL_SCALE := 1.15
+# Overall game speed. Lower is slower and more deliberate.
+const PACE := 0.72
 # name, parent, offset from parent (metres). Players face -Z.
 const BONES := [
 	["Pelvis", "", Vector3(0, 0.93, 0)], ["Spine", "Pelvis", Vector3(0, 0.10, 0)], ["Head", "Spine", Vector3(0, 0.52, 0)],
@@ -187,7 +189,7 @@ func _physics_process(delta: float) -> void:
 	if desired.length_squared() > 1.0:
 		desired = desired.normalized()
 	var can_sprint := sprinting and desired.length_squared() > 0.01 and stamina > 0.0
-	var effective_speed := move_speed * (sprint_multiplier if can_sprint else 1.0)
+	var effective_speed := move_speed * PACE * (sprint_multiplier if can_sprint else 1.0)
 	if can_sprint:
 		stamina = maxf(0.0, stamina - sprint_drain_per_second * delta)
 	else:
@@ -195,11 +197,11 @@ func _physics_process(delta: float) -> void:
 	var target_velocity := desired * effective_speed
 	# Momentum: speed builds gradually, braking is quicker, sharp turns cost pace.
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
-	var rate := acceleration * 0.65
+	var rate := acceleration * 0.4
 	if target_velocity.length() < flat.length() - 0.5:
-		rate = acceleration * 1.2
+		rate = acceleration * 0.75
 	elif flat.length() > 3.0 and flat.angle_to(target_velocity) > 1.2:
-		rate = acceleration * 0.9
+		rate = acceleration * 0.55
 		target_velocity *= 0.45
 	flat = flat.move_toward(target_velocity, rate * delta)
 	velocity.x = flat.x

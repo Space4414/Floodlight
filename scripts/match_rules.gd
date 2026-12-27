@@ -247,14 +247,16 @@ func _update_possession(delta: float) -> void:
 		var best: MatchPlayer
 		var best_distance := INF
 		for player: MatchPlayer in home_players + away_players:
-			var reach := (2.5 if player.animation_action == "dive" else 1.3) if player.is_goalkeeper else (1.35 if player == receiver_player else 1.0)
+			var reach := (2.15 if player.animation_action == "dive" else 1.2) if player.is_goalkeeper else (1.35 if player == receiver_player else 1.0)
 			var height := 2.3 if player.is_goalkeeper else 1.4
 			var distance := _dist(player, ball)
 			if not lockout.has(player) and not player.is_ragdolled and distance < reach and distance < best_distance and ball.global_position.y < height:
 				best = player
 				best_distance = distance
 		if best != null:
-			if best.is_goalkeeper and ball.linear_velocity.length() > 25.0:
+			if best.is_goalkeeper and not _keeper_holds(best):
+				lockout[best] = 1.2
+			elif best.is_goalkeeper and ball.linear_velocity.length() > 22.0:
 				# Too hot to hold: parry it wide.
 				var wide := signf(ball.global_position.x - best.global_position.x + 0.01)
 				ball.linear_velocity = Vector3(wide * 10.0, 3.0, -ball.linear_velocity.z * 0.25)
@@ -268,7 +270,7 @@ func _update_possession(delta: float) -> void:
 			for player: MatchPlayer in home_players + away_players:
 				if player.is_home_team == ball_owner.is_home_team or lockout.has(player) or player.is_ragdolled or (_dist(player, ball) > 1.1 and _dist(player, ball_owner) > 1.6):
 					continue
-				var rate := 2.5 if player == selected_player and press_held else (0.9 if player.is_home_team else 0.5 + difficulty * 0.45)
+				var rate := 1.8 if player == selected_player and press_held else (0.55 if player.is_home_team else 0.25 + difficulty * 0.3)
 				if randf() < rate * delta:
 					player.play_action("tackle", 0.45)
 					_give_ball(player)
@@ -447,7 +449,7 @@ func _smart_switch_to_loose_ball() -> void:
 		if player.is_goalkeeper or player.is_ragdolled:
 			continue
 		var meet := _intercept(player)
-		var arrival := _flat(player.global_position - meet).length() / maxf(player.move_speed, 1.0)
+		var arrival := _flat(player.global_position - meet).length() / maxf(player.move_speed * MatchPlayer.PACE, 1.0)
 		if arrival < best_arrival:
 			best = player
 			best_arrival = arrival
@@ -461,7 +463,7 @@ func _intercept(player: MatchPlayer) -> Vector3:
 	for i in range(1, 26):
 		var t := i * 0.1
 		meet = ball.global_position + velocity * t * maxf(0.4, 1.0 - t * 0.15)
-		if _flat(meet - player.global_position).length() <= player.move_speed * t:
+		if _flat(meet - player.global_position).length() <= player.move_speed * MatchPlayer.PACE * t:
 			break
 	return meet
 
@@ -621,7 +623,7 @@ func _best_mate(player: MatchPlayer) -> Dictionary:
 func _play_owner(player: MatchPlayer) -> void:
 	var rivals := _team(not player.is_home_team)
 	var goal := _own_goal(not player.is_home_team)
-	var think := 0.7 - difficulty * 0.2
+	var think := 1.2 - difficulty * 0.3
 	if player.is_goalkeeper:
 		player.move_direction = Vector3.ZERO
 		if owned_time > 1.0:
@@ -631,12 +633,9 @@ func _play_owner(player: MatchPlayer) -> void:
 	var to_goal := _flat(goal - player.global_position)
 	var option := _best_mate(player)
 	if owned_time > think and to_goal.length() < 26.0 and _lane_space(player.global_position, goal, rivals.slice(1)) > 1.2:
-		var keeper := rivals[0]
-		var corner := -1.0 if keeper.global_position.x > 0.0 else 1.0
-		var miss := randf_range(-1.6, 1.6) * (1.3 - difficulty * 0.4)
-		var target := Vector3(corner * 2.8 + miss, 0, goal.z)
-		player.play_action("shoot", 0.45)
-		_kick(_flat(target - ball.global_position).normalized() * 27.0 + Vector3.UP * randf_range(2.0, 4.0))
+		var corner := -1.0 if rivals[0].global_position.x > 0.0 else 1.0
+		var miss := randf_range(-1.2, 1.2) * (1.3 - difficulty * 0.4)
+		_smart_shot(player, Vector3(corner * 2.8 + miss, 0, goal.z), randf_range(0.45, 0.85), 0.0)
 	elif owned_time > think and option.mate != null and (_dist(rival, player) < 3.5 or (option.score > 22.0 and owned_time > 1.2)):
 		_ai_pass(player, option.mate)
 	else:
@@ -654,7 +653,7 @@ func _ai_pass(player: MatchPlayer, mate: MatchPlayer) -> void:
 	var target := mate.global_position + _flat(mate.velocity) * 0.5 if mate != null else Vector3(0, 0, side * 10.0)
 	var offset := _flat(target - ball.global_position)
 	player.play_action("pass", 0.38)
-	_kick(offset.normalized() * clampf(9.0 + offset.length() * 0.6, 12.0, 29.0) + Vector3.UP * 0.8)
+	_kick(offset.normalized() * clampf(8.0 + offset.length() * 0.45, 10.0, 23.0) + Vector3.UP * 0.8)
 	if mate != null and mate.is_home_team:
 		_select_player(home_players.find(mate))
 		receiver_player = mate
@@ -670,7 +669,7 @@ func _keep_goal(keeper: MatchPlayer) -> void:
 	var from_goal := _flat(ball.global_position - goal)
 	var velocity := _flat(ball.linear_velocity)
 	var inward := -signf(goal.z) * velocity.z < -6.0
-	var reaction := 0.18 if keeper.is_home_team else 0.34 - difficulty * 0.1
+	var reaction := 0.24 if keeper.is_home_team else 0.34 - difficulty * 0.08
 	if ball_owner == null and inward and from_goal.length() < 30.0:
 		if loose_time < reaction:
 			return
@@ -730,7 +729,7 @@ func _pass_ball() -> void:
 	var plan := _pass_plan()
 	var mate: MatchPlayer = plan.receiver
 	var offset := _flat(plan.target - ball.global_position)
-	var speed := clampf(9.0 + offset.length() * 0.6, 12.0, 29.0) * lerpf(0.9, 1.2, power)
+	var speed := clampf(8.0 + offset.length() * 0.45, 10.0, 23.0) * lerpf(0.9, 1.2, power)
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
 	if kicker != null:
 		kicker.play_action("pass", 0.38)
@@ -747,21 +746,54 @@ func _pass_ball() -> void:
 
 
 func _shoot_ball() -> void:
-	var direction := _flat(_shot_target() - ball.global_position).normalized()
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
-	if kicker != null:
-		kicker.play_action("shoot", 0.48)
-	var offset := _flat(_shot_target() - ball.global_position)
-	var speed := lerpf(23.0, 34.0, power)
-	var side := offset.normalized().cross(Vector3.UP)
-	# Holding the stick towards a corner bends the shot: it starts wide and curls in.
+	var target := _shot_target()
 	var stick := _screen_input()
-	var bend := 0.0
-	if absf(stick.x) > 0.35:
-		bend = -signf(side.x * stick.x) * 7.0 * absf(stick.x)
-	direction = offset.normalized().rotated(Vector3.UP, atan(bend * offset.length() / speed * 0.4 / speed))
-	_kick(direction * speed + Vector3.UP * lerpf(2.0, 5.5, power))
-	spin = side * bend + Vector3.DOWN * power * 3.0
+	_smart_shot(kicker, target, power, absf(stick.x) if absf(stick.x) > 0.35 else 0.0)
+
+
+# Picks a chip, placed shot or drive, then works out the flight to the target.
+# Balance, pressure, distance and over-hitting all make it less accurate.
+func _smart_shot(kicker: MatchPlayer, target: Vector3, strength: float, curl: float) -> void:
+	var rivals := _team(not kicker.is_home_team)
+	var keeper := rivals[0]
+	var offset := _flat(target - ball.global_position)
+	var distance := offset.length()
+	var keeper_out := _flat(keeper.global_position - _own_goal(keeper.is_home_team)).length()
+	var chip := keeper_out > 6.0 and distance < 30.0 and strength < 0.6
+	var speed := lerpf(19.0, 29.0, strength)
+	var height := lerpf(0.3, 1.9, strength) + maxf(0.0, strength - 0.9) * 14.0
+	if chip:
+		speed = clampf(distance * 0.7, 11.0, 17.0)
+		height = 1.4
+		curl = 0.0
+	var balance := 1.0 - clampf(_facing(kicker).dot(offset.normalized()), 0.0, 1.0)
+	if balance > 0.7:
+		speed *= 0.8
+	var error := 0.01 + balance * 0.05 + maxf(0.0, strength - 0.8) * 0.15
+	error += 0.04 if _dist(_nearest(rivals, kicker.global_position), kicker) < 2.0 else 0.0
+	error += 0.025 if kicker.sprinting else 0.0
+	error += maxf(0.0, distance - 18.0) * 0.0015
+	var side := offset.normalized().cross(Vector3.UP)
+	var bend := -signf(side.x * target.x) * 7.0 * curl
+	var flight := distance / speed * 1.05
+	var dip := 0.0 if chip else strength * 3.0
+	var lift := (height - ball.global_position.y) / flight + 0.5 * (9.8 + dip) * flight
+	var angle := atan(bend * flight * 0.4 / speed) + randf_range(-error, error)
+	kicker.play_action("shoot", 0.5)
+	_kick(offset.normalized().rotated(Vector3.UP, angle) * speed + Vector3.UP * lift)
+	spin = side * bend + Vector3.DOWN * dip
+
+
+# One dice roll per shot: close, hard shots into the corners are the hardest to stop.
+func _keeper_holds(keeper: MatchPlayer) -> bool:
+	var speed := ball.linear_velocity.length()
+	if speed < 13.0:
+		return true
+	var stretch := _dist(keeper, ball)
+	var chance := 0.98 - (speed - 13.0) * 0.014 - maxf(0.0, stretch - 0.9) * 0.18
+	chance += 0.0 if keeper.is_home_team else (difficulty - 1) * 0.1
+	return randf() < clampf(chance, 0.1, 0.95)
 
 
 func _create_pitch() -> void:
