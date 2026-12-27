@@ -319,10 +319,7 @@ func _try_assisted_tackle() -> void:
 	var opponent_distance := tackle_assist_target.global_position.distance_to(ball.global_position)
 	if ball_distance > 2.0 or opponent_distance > 2.5:
 		return
-	var clear_direction := Vector3(0.0, 0.0, 1.0)
-	var lateral := signf(selected_player.global_position.x - ball.global_position.x) * 0.22
-	clear_direction.x = lateral
-	ball.apply_central_impulse(clear_direction.normalized() * 6.2 + Vector3.UP * 0.12)
+	_claim_ball_for_selected(tackle_assist_target)
 	last_touch_home = selected_player.is_home_team
 	auto_tackle_cooldown = 0.85
 	tackle_assist_timer = 0.0
