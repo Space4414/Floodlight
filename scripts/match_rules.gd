@@ -93,6 +93,9 @@ func _ready() -> void:
 	menu.quit_to_title.connect(_return_to_title)
 	add_child(menu)
 	menu.customize_requested.connect(_customize_controls)
+	menu.lite_changed.connect(_apply_lite)
+	menu.lite_players = bool(camera_settings.get_value("graphics", "lite_players", false))
+	_apply_lite(menu.lite_players)
 	touch_controls.editor_closed.connect(_close_customize)
 	menu.configure_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
 	touch_controls.visible = false
@@ -158,6 +161,13 @@ func _return_to_title() -> void:
 	touch_controls.visible = false
 	get_tree().paused = true
 	menu.show_title()
+
+
+func _apply_lite(enabled: bool) -> void:
+	for player: MatchPlayer in home_players + away_players:
+		player.set_lite(enabled)
+	camera_settings.set_value("graphics", "lite_players", enabled)
+	camera_settings.save("user://floodlight_settings.cfg")
 
 
 func _apply_game_settings(graphics: String, show_stadium: bool, optimize_fps: bool, adaptive: bool) -> void:

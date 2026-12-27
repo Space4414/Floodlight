@@ -6,6 +6,8 @@ signal resumed
 signal settings_changed(graphics: String, stadium_enabled: bool, fps_optimization: bool, adaptive_controls: bool)
 signal quit_to_title
 signal customize_requested
+signal lite_changed(enabled: bool)
+var lite_players := false
 
 var _page := "title"
 var _level := 1
@@ -57,6 +59,12 @@ func _button(caption: String, callback: Callable) -> void:
 	button.add_theme_font_size_override("font_size", 24)
 	button.pressed.connect(callback)
 	_column.add_child(button)
+
+
+func _toggle_lite() -> void:
+	lite_players = not lite_players
+	lite_changed.emit(lite_players)
+	_show_options()
 
 
 func configure_settings(graphics: String, stadium: bool, fps: bool, adaptive: bool) -> void:
@@ -136,6 +144,7 @@ func _show_options() -> void:
 	_button("STADIUM: " + ("ON" if _stadium_enabled else "OFF"), _toggle_stadium)
 	_button("FPS OPTIMIZATION: " + ("ON" if _fps_optimization else "OFF"), _toggle_fps)
 	_button("ADAPTIVE BUTTON LAYOUT: " + ("ON" if _adaptive_controls else "OFF"), _toggle_adaptive)
+	_button("PLAYER MODELS: " + ("LITE" if lite_players else "FULL"), _toggle_lite)
 	_button("CUSTOMIZE CONTROLS", customize_requested.emit)
 	_button("BACK", _back_options.bind(return_page))
 
