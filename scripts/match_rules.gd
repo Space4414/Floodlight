@@ -248,7 +248,7 @@ func _return_to_title() -> void:
 # a single draw call instead of well over a hundred.
 func _merge_scenery() -> void:
 	_merge_meshes(stadium_instance, stadium_instance, true)
-	var moving: Array = [ball, ring, pass_line, shot_line, landing_marker, stadium_instance]
+	var moving: Array = [ball, ring, pass_line, shot_line, landing_marker, stadium_instance, referee]
 	moving.append_array(home_players + away_players)
 	_merge_meshes(self, self, false, moving)
 
@@ -1795,10 +1795,11 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	if kind == "KICK-IN":
 		infield = Vector3(-signf(spot.x), 0.0, 0.0)
 	if kind == "PENALTY":
-		infield = Vector3(0.0, 0.0, -1.0 if for_home else 1.0)
-		aim = -infield
+		infield = Vector3(0.0, 0.0, 1.0 if for_home else -1.0)
+		aim = infield
 	elif kind == "FREE KICK":
 		aim = _flat(Vector3(0.0, 0.0, FIELD_HALF_LENGTH * (1.0 if for_home else -1.0)) - spot).normalized()
+		infield = aim
 	else:
 		aim = infield
 	if restart_phase == "" or kind in ["FREE KICK", "PENALTY"]:
