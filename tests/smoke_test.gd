@@ -167,6 +167,15 @@ func _run_smoke_test() -> void:
 	if gallery.get_gameplay_usage("floodlight_jog_forward").begins_with("Gallery only"):
 		_fail("Animation Lab did not identify the live forward locomotion mapping.")
 		return
+	gallery._switch_view("audit")
+	if String(gallery._selected_action.get("action", "")) != "Outfield idle":
+		_fail("Gameplay audit did not select its first action.")
+		return
+	gallery._step_action(1)
+	if String(gallery._selected_action.get("action", "")) != "Goalkeeper idle":
+		_fail("Gameplay audit Previous/Next navigation lost its selected action.")
+		return
+	gallery._switch_view("clips")
 	gallery.queue_free()
 	await process_frame
 

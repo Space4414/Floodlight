@@ -135,7 +135,7 @@ func _build_interface() -> void:
 	left.add_child(heading)
 
 	var intro := Label.new()
-	intro.text = "Inspect every imported move and check where the match uses it."
+	intro.text = "Preview all 54 moves on the full rig. Match LITE mode currently bakes the 20 clips used by gameplay."
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_font_size_override("font_size", 14)
 	left.add_child(intro)
@@ -474,7 +474,8 @@ func _select_clip(clip_name: String, restart: bool) -> void:
 	if _player == null or not _player.has_animation(clip_name):
 		return
 	_selected_name = clip_name
-	_selected_action.clear()
+	if _view_mode == "clips":
+		_selected_action.clear()
 	var animation := _player.get_animation(clip_name)
 	animation.loop_mode = Animation.LOOP_LINEAR if _loop_check.button_pressed else Animation.LOOP_NONE
 	_player.speed_scale = _speed_slider.value
