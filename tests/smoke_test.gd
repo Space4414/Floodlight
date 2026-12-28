@@ -397,6 +397,53 @@ func _run_smoke_test() -> void:
 	if scene.touch_controls._camera_slider == null:
 		_fail("Camera height slider is missing from the touch controls.")
 		return
+	if scene.scoreboard_label == null or not scene.scoreboard_layer.visible:
+		_fail("The live match scoreboard did not initialize.")
+		return
+	if not scene.scoreboard_label.text.contains("RED") or not scene.scoreboard_label.text.contains("BLUE"):
+		_fail("The scoreboard must show both teams and the match clock.")
+		return
+
+	# A goal must prepare a centre restart for the team that conceded.
+	scene._prepare_center_kickoff(true)
+	if scene.restart_kind != "KICKOFF" or scene.restart_taker != scene.home_players[9]:
+		_fail("A goal did not prepare a proper centre-circle kickoff for the conceding team.")
+		return
+	if scene.ball.global_position.distance_to(Vector3(0.0, 0.2, 0.0)) > 0.01:
+		_fail("Kickoff ball was not placed on the centre spot.")
+		return
+	scene.pass_requested = false
+	scene.shoot_requested = false
+	scene._update_restart(1.0)
+	if scene.restart_kind != "KICKOFF":
+		_fail("The user's kickoff was taken automatically without input.")
+		return
+
+	# Home goalkeeper distribution is manual: no delayed AI release, then a
+	# charged PASS becomes a lofted throw and SHOOT becomes a long punt.
+	scene.restart_kind = ""
+	scene._give_ball(scene.home_players[0])
+	if scene.selected_player != scene.home_players[0]:
+		_fail("Catching the ball did not hand control to the home goalkeeper.")
+		return
+	scene.owned_time = 3.0
+	scene._play_owner(scene.home_players[0])
+	if scene.ball_owner != scene.home_players[0]:
+		_fail("The home goalkeeper released the ball automatically.")
+		return
+	scene.aim = Vector3(0.25, 0.0, 1.0).normalized()
+	scene.power = 0.7
+	scene._pass_ball()
+	if scene.ball_owner != null or scene.ball.freeze or scene.ball.linear_velocity.y <= 0.0:
+		_fail("Manual goalkeeper throw did not release a controllable lofted pass.")
+		return
+	scene._give_ball(scene.home_players[0])
+	scene.aim = Vector3(0.0, 0.0, 1.0)
+	scene.power = 0.8
+	scene._shoot_ball()
+	if scene.ball_owner != null or scene.ball.linear_velocity.length() < 15.0:
+		_fail("Manual goalkeeper punt was not released with user-selected power.")
+		return
 
 	# A shot with the stick held to a corner must bend in flight.
 	match_scene._reset_positions()
