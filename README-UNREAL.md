@@ -18,31 +18,35 @@ The C++ runtime creates:
 - a physics-simulated football,
 - an elevated broadcast camera.
 
-This is deliberately a first rendering/physics smoke prototype, not yet a playable football match. Player input, team AI, match rules, goal detection, animation state machines, LAN multiplayer, UI and the Mixamo/X Bot import are still pending.
+This is deliberately a first rendering/physics smoke prototype, not yet a playable football match. Player input, team AI, match rules, goal detection, animation state machines, LAN multiplayer and UI are still pending.
 
 ## X Bot and Mixamo asset bridge
 
-The existing Godot project contains `assets/players/floodlight_xbot.glb`. Unreal Engine 4.27 does not provide the same out-of-the-box GLB workflow as Godot. Before importing the production rig, convert the existing GLB or original X Bot FBX plus the 54 animation FBXs into UE4-compatible FBX assets using a verified conversion pipeline. Preserve the source skeleton and validate retargeting before replacing the placeholder players.
+The existing Godot project contains `assets/players/floodlight_xbot.glb`, with the X Bot rig and 54 animation clips. UE4.27 does not provide the same built-in GLB workflow as Godot.
+
+The `xbot-fbx` GitHub Actions job uses Blender in headless mode to convert that GLB into an FBX containing the rig, meshes and animation takes. It also emits an animation manifest and uploads both as the `Floodlight-UE4.27-XBot-FBX` workflow artifact. The conversion is a pipeline step, not yet proof that UE4 has imported and retargeted every clip correctly. That must be verified in the UE4.27 editor before replacing the placeholder players.
 
 Do not silently substitute the current low-poly placeholders for the final player model.
 
 ## Build
 
-Open `FloodlightUE.uproject` with Unreal Engine 4.27, allow the C++ project to compile, then use **Platforms > Android** after installing the matching Android SDK/NDK and setting up UE4.27's CodeWorks/toolchain requirements.
+Open `FloodlightUE.uproject` with Unreal Engine 4.27, allow the C++ project to compile, then use **Platforms > Android** after installing the matching Android SDK/NDK and setting up UE4.27's Android toolchain requirements.
 
-The GitHub-hosted Godot workflow cannot compile this project: Unreal Engine binaries are not freely preinstalled on GitHub runners, and Unreal's EULA/licensing and Android toolchain setup require a separate, deliberate CI setup. No Android APK is claimed by this scaffold commit.
+The GitHub-hosted workflow validates the project descriptor and prepares the X Bot FBX asset. It does **not** compile Unreal Engine or produce an Android APK: Unreal Engine binaries are not preinstalled on GitHub runners, and Unreal's EULA/licensing and Android toolchain setup require a separate, deliberate CI setup.
+
+The existing Godot Android APK workflow is excluded from this Unreal-only branch so its artifacts cannot be mistaken for Unreal builds.
 
 ## Milestones
 
-1. Compile and launch the UE4.27 scaffold on desktop.
-2. Package ARM64 and ARMv7 Android builds.
-3. Measure frame time, memory, draw calls and thermal behaviour on the P9 Lite.
-4. Import X Bot and all 54 Mixamo clips; verify skeleton, scale, orientation and animation playback.
+1. Validate the UE4.27 C++ scaffold with an actual UE4.27 editor/toolchain.
+2. Generate and inspect the X Bot FBX artifact; import the skeleton and all animation takes into UE4.27.
+3. Package ARM64 and ARMv7 Android builds.
+4. Measure frame time, memory, draw calls and thermal behaviour on the P9 Lite.
 5. Add player locomotion, ball interaction, AI and match rules.
 6. Reassess whether migration is worth continuing against the Godot build.
 
 ## Performance guardrails
 
 - No Nanite, Lumen, virtual shadow maps or desktop-only rendering features.
-- Keep mobile HDR off initially; use simple materials and static lighting.
+- Keep Mobile HDR off initially; use simple materials and static lighting.
 - Profile before adding effects. Do not trade away ball physics or core player animations without a measured reason.

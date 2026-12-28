@@ -31,3 +31,36 @@ jobs:
           assert any(m["Name"] == "FloodlightUE" for m in project["Modules"])
           print("UE4.27 project descriptor and required source files are present.")
           PY
+
+  xbot-fbx:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Convert X Bot and Mixamo clips to UE4 FBX
+        run: |
+          mkdir -p build/ue4-assets
+          blender --background --python tools/convert_glb_to_ue4_fbx.py -- assets/players/floodlight_xbot.glb build/ue4-assets/floodlight_xbot.fbx
+      - name: Verify animation manifest
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("build/ue4-assets/floodlight_xbot.manifest.json").read_text())
+          assert manifest["armature_count"] >= 1
+          assert manifest["mesh_count"] >= 1
+          assert manifest["animation_count"] >= 50
+          assert Path("build/ue4-assets/floodlight_xbot.fbx").stat().st_size > 100000
+          print(f"Validated {manifest['animation_count']} animation actions for UE4 FBX export.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Floodlight-UE4.27-XBot-FBX
+          path: build/ue4-assets/
+          if-no-files-found: error
+          retention-days: 14
