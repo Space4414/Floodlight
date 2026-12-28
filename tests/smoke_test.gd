@@ -95,6 +95,20 @@ func _run_smoke_test() -> void:
 	if not xbot_player.has_animation("floodlight_jog_forward") or not xbot_player.has_animation("floodlight_goalkeeper_diving_save"):
 		_fail("The X Bot locomotion or goalkeeper clips are missing.")
 		return
+
+	# The smart-motion overlay must procedurally react to the live ball without
+	# replacing the shared Mixamo animation library.
+	controlled_player.ball = match_ball_body
+	match_ball_body.global_position = controlled_player.global_position + Vector3(3.5, 0.4, 1.0)
+	controlled_player._animate_xbot(1.0 / 60.0, false)
+	if not controlled_player.smart_motion_enabled or not controlled_player.smart_motion_active:
+		_fail("The context-aware procedural smart-motion layer did not activate.")
+		return
+	controlled_player._clear_smart_motion_overlay()
+	if controlled_player.smart_motion_active:
+		_fail("The procedural pose overlay did not restore its animation base pose.")
+		return
+	match_ball_body.global_position = Vector3(0.0, 0.45, 0.0)
 	if rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y < 1.4:
 		_fail("X Bot bones are collapsed; the model would display wrongly.")
 		return
