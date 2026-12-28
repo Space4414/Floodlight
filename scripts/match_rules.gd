@@ -1412,6 +1412,11 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var team := home_players if for_home else away_players
 	var opponents := away_players if for_home else home_players
 	restart_taker = team[0] if kind == "GOAL KICK" else _closest_outfield_player(team)
+	if restart_phase != "" and restart_taker != null:
+		# Give the set-piece runner a clear path through the formation. Normal
+		# physical player contacts are restored as soon as he reaches the ball.
+		restart_taker.collision_layer = 2
+		restart_taker.collision_mask = 1
 	var infield := Vector3(-spot.x, 0.0, -spot.z).normalized()
 	if kind == "KICK-IN":
 		infield = Vector3(-signf(spot.x), 0.0, 0.0)
@@ -1516,6 +1521,8 @@ func _update_set_piece_movement(delta: float) -> void:
 		restart_taker.velocity.x = 0.0
 		restart_taker.velocity.z = 0.0
 		restart_taker.rotation.y = atan2(-infield.x, -infield.z)
+		restart_taker.collision_layer = 1
+		restart_taker.collision_mask = 5
 		restart_phase = "READY"
 		restart_timer = 0.85
 		if restart_kind == "KICK-IN":
@@ -1532,6 +1539,9 @@ func _update_set_piece_movement(delta: float) -> void:
 
 func _take_restart(shoot: bool) -> void:
 	var kind := restart_kind
+	if restart_taker != null and is_instance_valid(restart_taker):
+		restart_taker.collision_layer = 1
+		restart_taker.collision_mask = 5
 	restart_kind = ""
 	restart_phase = ""
 	restart_ball_held = false
@@ -1587,6 +1597,9 @@ func _face_forward() -> void:
 
 
 func _reset_positions() -> void:
+	if restart_taker != null and is_instance_valid(restart_taker):
+		restart_taker.collision_layer = 1
+		restart_taker.collision_mask = 5
 	restart_kind = ""
 	restart_phase = ""
 	restart_spot = Vector3.ZERO
