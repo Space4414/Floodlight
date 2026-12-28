@@ -38,6 +38,7 @@ var home_keeper_save_cooldown := 0.0
 var away_keeper_save_cooldown := 0.0
 var _separation_cache_frame: int = -1
 var _separation_cache: Dictionary = {}
+var _all_players: Array[MatchPlayer] = []
 
 
 func _ready() -> void:
@@ -196,6 +197,8 @@ func _create_teams() -> void:
 	]
 	_create_team("HomeTeam", home_positions, home_material, true)
 	_create_team("AwayTeam", away_positions, away_material, false)
+	_all_players.assign(home_players)
+	_all_players.append_array(away_players)
 
 
 func _create_team(team_name: String, positions: Array[Vector2], material: Material, is_home: bool) -> void:
@@ -206,7 +209,7 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 		var player := MatchPlayer.new()
 		player.name = "Player_%02d" % (index + 1)
 		player.collision_layer = 1
-		player.collision_mask = 1
+		player.collision_mask = 5
 		player.position = Vector3(positions[index].x, 0.0, positions[index].y)
 		player.is_home_team = is_home
 		player.is_goalkeeper = index == 0
@@ -241,7 +244,7 @@ func _create_ball() -> void:
 	ball_physics.bounce = 0.24
 	ball.physics_material_override = ball_physics
 	add_child(ball)
-	for player in home_players + away_players:
+	for player in _all_players:
 		player.ball = ball
 	var ball_mesh := SphereMesh.new()
 	ball_mesh.radius = 0.11
@@ -424,7 +427,7 @@ func _update_team_ai(delta: float) -> void:
 func _closest_player_to_ball() -> MatchPlayer:
 	var closest: MatchPlayer
 	var best_distance := INF
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		var distance := player.global_position.distance_squared_to(ball.global_position)
 		if distance < best_distance:
 			best_distance = distance
@@ -521,7 +524,7 @@ func _refresh_player_separation_cache() -> void:
 		return
 	_separation_cache_frame = physics_frame
 	_separation_cache.clear()
-	var players: Array[MatchPlayer] = home_players + away_players
+	var players: Array[MatchPlayer] = _all_players
 	for player in players:
 		_separation_cache[player.get_instance_id()] = Vector3.ZERO
 	# Each pair is evaluated once, then contributes equal and opposite forces.
@@ -603,7 +606,7 @@ func _update_ball_interaction(delta: float) -> void:
 	first_touch_cooldown = maxf(0.0, first_touch_cooldown - delta)
 	var closest_player: MatchPlayer
 	var closest_distance := INF
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		var distance := player.global_position.distance_to(ball.global_position)
 		if distance < closest_distance:
 			closest_distance = distance
@@ -760,7 +763,7 @@ func _reset_positions() -> void:
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
 	ball.global_position = Vector3(0, 0.45, 0)
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.velocity = Vector3.ZERO
 		player.move_direction = Vector3.ZERO
 		player.global_position = player.formation_position
