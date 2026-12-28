@@ -38,6 +38,7 @@ var _smart_right_foot_planted: bool = false
 var _smart_left_foot_anchor: Vector3 = Vector3.ZERO
 var _smart_right_foot_anchor: Vector3 = Vector3.ZERO
 var _smart_previous_speed: float = 0.0
+var _smart_motion_accumulator: float = 0.0
 var _smart_bone_indices: Dictionary = {}
 
 var is_ragdolled: bool = false
@@ -468,7 +469,7 @@ func _smart_solve_leg_ik(upper_name: String, lower_name: String, foot_name: Stri
 	if upper < 0 or lower < 0 or foot < 0 or strength <= 0.001:
 		return
 	var target := body_skeleton.to_local(target_world)
-	for iteration in 3:
+	for iteration in 2:
 		for joint in [lower, upper]:
 			var joint_position := body_skeleton.get_bone_global_pose(joint).origin
 			var end_position := body_skeleton.get_bone_global_pose(foot).origin
@@ -538,6 +539,17 @@ func _smart_apply_gait_foot_lock(weight: float) -> void:
 func _apply_smart_motion(delta: float) -> void:
 	if not smart_motion_enabled or body_skeleton == null or lite_mode or is_ragdolled:
 		return
+	# Keep critical actors at the full physics rate. Contextual overlays for
+	# supporting players update at 30 Hz while their authored clips still play
+	# every physics tick, cutting redundant skeleton work without losing motion.
+	if not is_user_controlled and not is_goalkeeper and animation_action == "idle":
+		_smart_motion_accumulator += delta
+		if _smart_motion_accumulator < (1.0 / 30.0):
+			return
+		delta = _smart_motion_accumulator
+		_smart_motion_accumulator = 0.0
+	else:
+		_smart_motion_accumulator = 0.0
 	# Keep the full authored Mixamo animation on every player, but reserve the
 	# expensive live pose/IK layer for players involved in the nearby play.
 	# Goalkeepers and active actions always retain their contextual response.
