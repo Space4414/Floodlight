@@ -13,7 +13,7 @@ var _page := "title"
 var _level := 1
 var _graphics := "LOW"
 var _stadium_enabled := true
-var _fps_optimization := false
+var _fps_optimization := true
 var _adaptive_controls := true
 var _column: VBoxContainer
 var _title: Label
@@ -142,7 +142,7 @@ func _show_options() -> void:
 	_hint.text = "Changes apply immediately and are saved on this device."
 	_button("GRAPHICS: " + _graphics, _cycle_graphics)
 	_button("STADIUM: " + ("ON" if _stadium_enabled else "OFF"), _toggle_stadium)
-	_button("FPS OPTIMIZATION: " + ("ON" if _fps_optimization else "OFF"), _toggle_fps)
+	_button("SMOOTH MODE (30 FPS): " + ("ON" if _fps_optimization else "OFF"), _toggle_fps)
 	_button("ADAPTIVE BUTTON LAYOUT: " + ("ON" if _adaptive_controls else "OFF"), _toggle_adaptive)
 	_button("PLAYER MODELS: " + ("LITE" if lite_players else "FULL"), _toggle_lite)
 	_button("CUSTOMIZE CONTROLS", customize_requested.emit)

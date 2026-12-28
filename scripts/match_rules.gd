@@ -43,7 +43,7 @@ var camera_settings := ConfigFile.new()
 var stadium_instance: Node3D
 var graphics_quality := "LOW"
 var stadium_enabled := true
-var fps_optimization := false
+var fps_optimization := true
 var adaptive_controls := true
 var match_started := false
 var scoreboard_layer: CanvasLayer
@@ -86,7 +86,7 @@ func _ready() -> void:
 		camera_height = clampf(float(camera_settings.get_value("camera", "height", 31.0)), 22.0, 44.0)
 	graphics_quality = str(camera_settings.get_value("graphics", "quality", "LOW"))
 	stadium_enabled = bool(camera_settings.get_value("graphics", "stadium", true))
-	fps_optimization = bool(camera_settings.get_value("performance", "fps_optimization", false))
+	fps_optimization = bool(camera_settings.get_value("performance", "smooth_mode", true))
 	adaptive_controls = bool(camera_settings.get_value("controls", "adaptive", true))
 	touch_controls.camera_height_changed.connect(_on_camera_height_changed)
 	touch_controls.pause_pressed.connect(_pause_match)
@@ -110,6 +110,7 @@ func _ready() -> void:
 	landing_marker.visible = false
 	add_child(landing_marker)
 	_face_forward()
+	_merge_scenery()
 	menu = Menu.new()
 	menu.name = "Menu"
 	menu.started.connect(_on_match_start)
@@ -120,7 +121,7 @@ func _ready() -> void:
 	add_child(menu)
 	menu.customize_requested.connect(_customize_controls)
 	menu.lite_changed.connect(_apply_lite)
-	menu.lite_players = bool(camera_settings.get_value("graphics", "lite_players", false))
+	menu.lite_players = bool(camera_settings.get_value("graphics", "lite_models", true))
 	_apply_lite(menu.lite_players)
 	touch_controls.editor_closed.connect(_close_customize)
 	menu.configure_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
@@ -197,10 +198,76 @@ func _return_to_title() -> void:
 	menu.show_title()
 
 
+# Pitch, lines and stadium never move, so each becomes one unlit mesh:
+# a single draw call instead of well over a hundred.
+func _merge_scenery() -> void:
+	_merge_meshes(stadium_instance, stadium_instance, true)
+	var moving: Array = [ball, ring, pass_line, shot_line, landing_marker, stadium_instance]
+	moving.append_array(home_players + away_players)
+	_merge_meshes(self, self, false, moving)
+
+
+func _merge_meshes(source: Node, holder: Node3D, keep_textured: bool, skip: Array = []) -> void:
+	var found: Array[MeshInstance3D] = []
+	_collect_meshes(source, skip, keep_textured, found)
+	# Highest first, so hidden ground underneath is never shaded.
+	found.sort_custom(func(a: MeshInstance3D, b: MeshInstance3D) -> bool: return (a.global_transform * a.get_aabb()).end.y > (b.global_transform * b.get_aabb()).end.y)
+	var vertices := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for instance in found:
+		var material := instance.get_active_material(0) as BaseMaterial3D
+		var color := material.albedo_color if material else Color.WHITE
+		if material and material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+			color = color.lightened(0.13)
+		for surface in instance.mesh.get_surface_count():
+			var arrays := instance.mesh.surface_get_arrays(surface)
+			var base := vertices.size()
+			for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+				vertices.append(holder.global_transform.affine_inverse() * (instance.global_transform * vertex))
+				colors.append(color)
+			if arrays[Mesh.ARRAY_INDEX] != null and arrays[Mesh.ARRAY_INDEX].size() > 0:
+				for index: int in arrays[Mesh.ARRAY_INDEX]:
+					indices.append(base + index)
+			else:
+				for index in arrays[Mesh.ARRAY_VERTEX].size():
+					indices.append(base + index)
+		instance.mesh = null
+	if vertices.is_empty():
+		return
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX] = vertices
+	data[Mesh.ARRAY_COLOR] = colors
+	data[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	var merged := MeshInstance3D.new()
+	merged.name = "MergedScenery"
+	merged.mesh = mesh
+	merged.material_override = paint
+	holder.add_child(merged)
+
+
+func _collect_meshes(node: Node, skip: Array, keep_textured: bool, found: Array[MeshInstance3D]) -> void:
+	if skip.has(node):
+		return
+	if node is MeshInstance3D and node.mesh != null and node.is_visible_in_tree():
+		var material := (node as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+		if not (keep_textured and material and material.albedo_texture):
+			found.append(node)
+	for child in node.get_children():
+		_collect_meshes(child, skip, keep_textured, found)
+
+
 func _apply_lite(enabled: bool) -> void:
 	for player: MatchPlayer in _all_players:
 		player.set_lite(enabled)
-	camera_settings.set_value("graphics", "lite_players", enabled)
+	camera_settings.set_value("graphics", "lite_models", enabled)
 	camera_settings.save("user://floodlight_settings.cfg")
 
 
@@ -216,11 +283,13 @@ func _apply_game_settings(graphics: String, show_stadium: bool, optimize_fps: bo
 		sunlight.shadow_enabled = graphics_quality == "HIGH" and not fps_optimization
 	get_viewport().msaa_3d = Viewport.MSAA_2X if graphics_quality == "HIGH" and not fps_optimization else Viewport.MSAA_DISABLED
 	Engine.max_fps = 30 if fps_optimization else 60
+	# Draw the 3D view smaller and stretch it; buttons and text stay sharp.
+	get_viewport().scaling_3d_scale = 0.65 if fps_optimization else (1.0 if graphics_quality == "HIGH" else 0.8)
 	if touch_controls:
 		touch_controls.set_adaptive_layout(adaptive_controls)
 	camera_settings.set_value("graphics", "quality", graphics_quality)
 	camera_settings.set_value("graphics", "stadium", stadium_enabled)
-	camera_settings.set_value("performance", "fps_optimization", fps_optimization)
+	camera_settings.set_value("performance", "smooth_mode", fps_optimization)
 	camera_settings.set_value("controls", "adaptive", adaptive_controls)
 	camera_settings.save("user://floodlight_settings.cfg")
 

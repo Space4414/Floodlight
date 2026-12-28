@@ -51,7 +51,7 @@ var gait_weight: float = 0.0
 var idle_phase: float = 0.0
 
 # LITE plays the same Mixamo moves, baked onto the 13-bone low-poly body.
-static var lite_models := false
+static var lite_models := true
 static var _baked := {}
 var lite_mode := false
 var _team_material: Material
@@ -807,6 +807,7 @@ func _build_mesh(shirt: Color, skin: Color) -> ArrayMesh:
 		_material.vertex_color_use_as_albedo = true
 		_material.vertex_color_is_srgb = true
 		_material.roughness = 0.9
+		_material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 	st.set_material(_material)
 	return st.commit()
 
