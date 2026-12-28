@@ -36,6 +36,8 @@ var match_score := Vector2i.ZERO
 var first_touch_cooldown := 0.0
 var home_keeper_save_cooldown := 0.0
 var away_keeper_save_cooldown := 0.0
+var _separation_cache_frame: int = -1
+var _separation_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -513,17 +515,34 @@ func _constrain_player_direction(player: MatchPlayer, direction: Vector3) -> Vec
 	return result.normalized() if result.length_squared() > 1.0 else result
 
 
+func _refresh_player_separation_cache() -> void:
+	var physics_frame := Engine.get_physics_frames()
+	if _separation_cache_frame == physics_frame:
+		return
+	_separation_cache_frame = physics_frame
+	_separation_cache.clear()
+	var players: Array[MatchPlayer] = home_players + away_players
+	for player in players:
+		_separation_cache[player.get_instance_id()] = Vector3.ZERO
+	# Each pair is evaluated once, then contributes equal and opposite forces.
+	for i in range(players.size()):
+		for j in range(i + 1, players.size()):
+			var offset := players[i].global_position - players[j].global_position
+			offset.y = 0.0
+			var distance_squared := offset.length_squared()
+			if distance_squared <= 0.000001 or distance_squared >= 1.8225:
+				continue
+			var distance := sqrt(distance_squared)
+			var contribution := offset / distance * ((1.35 - distance) / 1.35)
+			var first_id := players[i].get_instance_id()
+			var second_id := players[j].get_instance_id()
+			_separation_cache[first_id] += contribution
+			_separation_cache[second_id] -= contribution
+
+
 func _get_player_separation(player: MatchPlayer) -> Vector3:
-	var separation := Vector3.ZERO
-	for other: MatchPlayer in home_players + away_players:
-		if other == player:
-			continue
-		var offset := player.global_position - other.global_position
-		offset.y = 0.0
-		var distance := offset.length()
-		if distance > 0.001 and distance < 1.35:
-			separation += offset.normalized() * ((1.35 - distance) / 1.35)
-	return separation
+	_refresh_player_separation_cache()
+	return _separation_cache.get(player.get_instance_id(), Vector3.ZERO)
 
 
 func _closest_outfield_player(team: Array[MatchPlayer]) -> MatchPlayer:
