@@ -37,15 +37,15 @@ func _run_smoke_test() -> void:
 		return
 
 	# Corner roles: near post, central six-yard, far post, penalty spot and edge cover.
-	var ai_corner_spot := Vector3(37.7, 0.2, 57.2)
-	var near_run: Vector3 = match_scene._corner_attack_target(2, ai_corner_spot)
-	var central_run: Vector3 = match_scene._corner_attack_target(3, ai_corner_spot)
-	var far_run: Vector3 = match_scene._corner_attack_target(4, ai_corner_spot)
-	var second_ball: Vector3 = match_scene._corner_attack_target(7, ai_corner_spot)
+	var setpiece_corner_probe := Vector3(37.7, 0.2, 57.2)
+	var near_run: Vector3 = match_scene._corner_attack_target(2, setpiece_corner_probe)
+	var central_run: Vector3 = match_scene._corner_attack_target(3, setpiece_corner_probe)
+	var far_run: Vector3 = match_scene._corner_attack_target(4, setpiece_corner_probe)
+	var second_ball: Vector3 = match_scene._corner_attack_target(7, setpiece_corner_probe)
 	if near_run.distance_to(far_run) < 4.0 or central_run.distance_to(near_run) < 1.0 or second_ball.distance_to(central_run) < 5.0:
 		_fail("Corner attacking roles collapsed into the same space.")
 		return
-	if match_scene._corner_defend_target(1, ai_corner_spot, match_scene.home_players).distance_to(match_scene._corner_defend_target(3, ai_corner_spot, match_scene.home_players)) < 4.0:
+	if match_scene._corner_defend_target(1, setpiece_corner_probe, match_scene.home_players).distance_to(match_scene._corner_defend_target(3, setpiece_corner_probe, match_scene.home_players)) < 4.0:
 		_fail("Corner defensive near-post and far-post zones overlapped.")
 		return
 	# Throw-ins create a short option, line option and inside pocket instead of a crowd.
@@ -732,11 +732,11 @@ func _run_smoke_test() -> void:
 	# Set pieces must be approached naturally instead of snapping the taker
 	# or the supporting players into their restart positions.
 	scene._reset_positions()
-	var ai_corner_spot := Vector3(scene.FIELD_HALF_WIDTH - 0.3, 0.2, scene.FIELD_HALF_LENGTH - 0.3)
-	scene.ball.global_position = ai_corner_spot
+	var setpiece_corner_probe := Vector3(scene.FIELD_HALF_WIDTH - 0.3, 0.2, scene.FIELD_HALF_LENGTH - 0.3)
+	scene.ball.global_position = setpiece_corner_probe
 	var corner_taker: MatchPlayer = scene._closest_outfield_player(scene.home_players)
 	var corner_start := corner_taker.global_position
-	scene._start_restart("CORNER", true, ai_corner_spot)
+	scene._start_restart("CORNER", true, setpiece_corner_probe)
 	if scene.restart_phase != "APPROACH" or corner_taker.global_position.distance_to(corner_start) > 0.01:
 		_fail("Corner taker was teleported instead of approaching the ball.")
 		return
