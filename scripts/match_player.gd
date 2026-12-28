@@ -302,14 +302,38 @@ func _play_xbot_clip(clip_name: String, restart: bool = false, start: float = 0.
 		return false
 	if not restart and xbot_current_clip == resolved and _clip_running():
 		return true
+	var previous_clip := xbot_current_clip
 	xbot_current_clip = resolved
 	_clip_time = start
 	_clip_speed = 1.0
 	if not lite_mode:
-		xbot_animation_player.play(resolved, 0.22)
+		var blend := _xbot_transition_blend(previous_clip, resolved)
+		xbot_animation_player.play(resolved, blend)
 		if start > 0.0:
 			xbot_animation_player.seek(start, false)
 	return true
+
+
+# Different motion families need different cross-fade windows. Quick action
+# entries keep foot contact readable; locomotion changes blend more gently.
+func _xbot_transition_blend(from_clip: String, to_clip: String) -> float:
+	var from_name := from_clip.trim_prefix("floodlight_").trim_prefix("floodlight/")
+	var to_name := to_clip.trim_prefix("floodlight_").trim_prefix("floodlight/")
+	if from_name == to_name or from_name.is_empty():
+		return 0.12
+	var from_recovery := from_name in ["soccer_trip", "fallen_idle", "standing_up", "goalkeeper_diving_save", "goalkeeper_diving_save_(2)"]
+	var to_recovery := to_name in ["soccer_trip", "fallen_idle", "standing_up", "goalkeeper_diving_save", "goalkeeper_diving_save_(2)"]
+	if from_recovery or to_recovery:
+		return 0.18
+	var from_move := from_name.contains("jog_") or from_name.contains("sidestep") or from_name.contains("idle")
+	var to_move := to_name.contains("jog_") or to_name.contains("sidestep") or to_name.contains("idle")
+	if from_move and to_move:
+		return 0.30
+	if from_move and not to_move:
+		return 0.13
+	if not from_move and to_move:
+		return 0.25
+	return 0.16
 
 
 func _clip_running() -> bool:
@@ -341,7 +365,8 @@ func _advance_clip(delta: float) -> void:
 	var data: Dictionary = _baked[xbot_current_clip]
 	var time := fmod(_clip_time, data.length) if _is_loop(xbot_current_clip) else minf(_clip_time, data.length)
 	var pose: Array = data.frames[mini(int(time * 20.0), data.frames.size() - 1)]
-	var blend := minf(1.0, delta * 16.0)
+	# Exponential easing avoids a visible snap when switching the compact rig.
+	var blend := 1.0 - exp(-delta * 13.5)
 	for bone in BONES.size():
 		body_skeleton.set_bone_pose_rotation(bone, body_skeleton.get_bone_pose_rotation(bone).slerp(pose[bone], blend))
 	var height: float = body_skeleton.get_bone_pose_position(0).y
@@ -645,8 +670,12 @@ func _choose_clip(delta: float, can_sprint: bool) -> void:
 
 	var local_velocity := global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 	var speed := Vector2(velocity.x, velocity.z).length()
+	var current_name := xbot_current_clip.trim_prefix("floodlight_").trim_prefix("floodlight/")
+	var was_locomoting := current_name.contains("jog_") or current_name.contains("sidestep")
+	# Hysteresis prevents idle/jog flicker when momentum settles around zero.
+	var movement_threshold := 0.22 if was_locomoting else 0.36
 	var clip := "goalkeeper_idle" if is_goalkeeper else "offensive_idle"
-	if speed > 0.32:
+	if speed > movement_threshold:
 		var forward := -local_velocity.z
 		var lateral := local_velocity.x
 		if forward < -1.0:
@@ -659,10 +688,8 @@ func _choose_clip(delta: float, can_sprint: bool) -> void:
 			clip = "jog_forward" if not is_goalkeeper else "goalkeeper_sidestep"
 	if _resolve_xbot_clip(clip) != xbot_current_clip or not _clip_running():
 		_play_xbot_clip(clip)
-	if speed > 0.32:
-		_clip_speed = clampf(speed / 4.6, 0.78, 1.42 if can_sprint else 1.12)
-	else:
-		_clip_speed = 1.0
+	var target_clip_speed := clampf(speed / 4.6, 0.78, 1.42 if can_sprint else 1.12) if speed > movement_threshold else 1.0
+	_clip_speed = move_toward(_clip_speed, target_clip_speed, delta * 3.2)
 
 
 func _update_xbot_fall(delta: float) -> void:
