@@ -484,10 +484,9 @@ func _smart_solve_leg_ik(upper_name: String, lower_name: String, foot_name: Stri
 	if upper < 0 or lower < 0 or foot < 0 or strength <= 0.001:
 		return
 	var target := body_skeleton.to_local(target_world)
-	# One CCD pass is sufficient for supporting-player foot placement.
-	# Keep a second pass for the controlled player and active contact actions,
-	# where precise support-foot alignment is visible and gameplay-critical.
-	var iterations := 2 if is_user_controlled or animation_action != "idle" else 1
+	# Keep both CCD passes for every player so supporting-player foot
+	# placement retains the same precision as the controlled player's pose.
+	var iterations := 2
 	for iteration in iterations:
 		for joint_step in 2:
 			var joint := lower if joint_step == 0 else upper
