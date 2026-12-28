@@ -555,6 +555,7 @@ func _run_smoke_test() -> void:
 	# or the supporting players into their restart positions.
 	scene._reset_positions()
 	var corner_spot := Vector3(scene.FIELD_HALF_WIDTH - 0.3, 0.2, scene.FIELD_HALF_LENGTH - 0.3)
+	scene.ball.global_position = corner_spot
 	var corner_taker: MatchPlayer = scene._closest_outfield_player(scene.home_players)
 	var corner_start := corner_taker.global_position
 	scene._start_restart("CORNER", true, corner_spot)
