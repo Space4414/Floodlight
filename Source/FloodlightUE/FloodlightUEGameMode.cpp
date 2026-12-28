@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/UObjectGlobals.h"
 
