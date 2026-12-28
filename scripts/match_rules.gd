@@ -311,14 +311,18 @@ func _update_goal_replay(delta: float) -> void:
 	var blend := clampf(sample - float(frame_index), 0.0, 1.0)
 	var from_frame: Dictionary = _goal_replay_frames[frame_index]
 	var to_frame: Dictionary = _goal_replay_frames[frame_index + 1]
-	ball.global_transform = (from_frame["ball"] as Transform3D).interpolate_with(to_frame["ball"], blend)
+	var from_ball_transform: Transform3D = from_frame["ball"]
+	var to_ball_transform: Transform3D = to_frame["ball"]
+	ball.global_transform = from_ball_transform.interpolate_with(to_ball_transform, blend)
 	var from_players: Array = from_frame["players"]
 	var to_players: Array = to_frame["players"]
 	var from_clips: Array = from_frame["clips"]
 	var from_times: Array = from_frame["clip_times"]
 	for i in mini(home_players.size() + away_players.size(), from_players.size()):
 		var player: MatchPlayer = (home_players + away_players)[i]
-		player.global_transform = (from_players[i] as Transform3D).interpolate_with(to_players[i], blend)
+		var from_player_transform: Transform3D = from_players[i]
+		var to_player_transform: Transform3D = to_players[i]
+		player.global_transform = from_player_transform.interpolate_with(to_player_transform, blend)
 		player.apply_replay_animation(String(from_clips[i]), float(from_times[i]))
 	if camera != null:
 		var focus := ball.global_position
@@ -352,6 +356,7 @@ func _reset_after_goal() -> void:
 		if _begin_goal_replay():
 			return
 	super()
+	_goal_replay_buffer.clear()
 
 
 func _screen_input() -> Vector3:
