@@ -1,6 +1,6 @@
 extends CharacterBody3D
 class_name MatchPlayer
-## Low-poly footballer: one shared skinned mesh per kit, 13 bones, code-driven animation and falls.
+## Low-poly footballer: one shared skinned mesh per kit, 23 bones, code-driven animation and falls.
 
 @export var move_speed: float = 6.2
 @export var acceleration: float = 18.0
@@ -881,8 +881,9 @@ func _build_mesh(shirt: Color, skin: Color) -> ArrayMesh:
 	var shorts := shirt.darkened(0.6)
 	var dark := Color(0.06, 0.05, 0.05)
 	_part(st, "Pelvis", Vector3(0, -0.10, 0), Vector3(0, 0.12, 0), 0.17, 0.16, shorts)
-	_part(st, "Spine", Vector3(0, 0, 0), Vector3(0, 0.26, 0), 0.155, 0.19, shirt)
-	_part(st, "Chest", Vector3(0, -0.02, 0), Vector3(0, 0.24, 0), 0.19, 0.23, shirt)
+	# Keep the core lean and athletic instead of using the oversized barrel torso.
+	_part(st, "Spine", Vector3(0, 0, 0), Vector3(0, 0.26, 0), 0.13, 0.15, shirt)
+	_part(st, "Chest", Vector3(0, -0.02, 0), Vector3(0, 0.24, 0), 0.15, 0.17, shirt)
 	_part(st, "Neck", Vector3(0, -0.03, 0), Vector3(0, 0.10, 0), 0.055, 0.065, skin)
 	_part(st, "Head", Vector3(0, -0.06, 0), Vector3(0, 0.05, 0), 0.06, 0.06, skin)
 	_part(st, "Head", Vector3(0, 0.02, 0), Vector3(0, 0.14, 0), 0.09, 0.135, skin)
@@ -892,7 +893,7 @@ func _build_mesh(shirt: Color, skin: Color) -> ArrayMesh:
 		var shoulder_sign := -1.0 if side == "L" else 1.0
 		_part(st, "Clav" + side, Vector3.ZERO, Vector3(shoulder_sign * 0.07, 0, 0), 0.065, 0.058, shirt)
 		# Rounded shoulder cap follows its own upper-arm pivot instead of the torso.
-		_part(st, "Shoulder" + side, Vector3(0, 0.04, 0), Vector3(0, -0.09, 0), 0.105, 0.082, shirt)
+		_part(st, "Shoulder" + side, Vector3(0, 0.04, 0), Vector3(0, -0.09, 0), 0.09, 0.075, shirt)
 		_part(st, "Arm" + side, Vector3(0, 0.03, 0), Vector3(0, -0.14, 0), 0.082, 0.07, shirt)
 		_part(st, "Arm" + side, Vector3(0, -0.14, 0), Vector3(0, -0.30, 0), 0.058, 0.05, skin)
 		_part(st, "Fore" + side, Vector3(0, 0, 0), Vector3(0, -0.25, 0), 0.052, 0.038, skin)
