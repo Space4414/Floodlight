@@ -406,49 +406,76 @@ func _apply_smart_motion(delta: float) -> void:
 	if weight <= 0.001:
 		return
 
-	var target_local := Vector3(0.0, 0.0, 1.0)
-	var target_distance := 8.0
+	# Aim slightly ahead of a moving ball so players anticipate its path.
+	var target_position := global_position + global_transform.basis * Vector3(0.0, 0.0, -1.0) * 8.0
 	if is_instance_valid(ball):
-		var to_ball := ball.global_position - body_skeleton.global_position
-		target_distance = to_ball.length()
-		if target_distance > 0.05:
-			target_local = body_skeleton.global_transform.basis.inverse() * to_ball.normalized()
-	else:
-		var local_motion := body_skeleton.global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
-		if local_motion.length_squared() > 0.04:
-			target_local = local_motion.normalized()
+		target_position = ball.global_position
+		if ball is RigidBody3D:
+			target_position += (ball as RigidBody3D).linear_velocity * 0.16
+	var to_target := target_position - body_skeleton.global_position
+	var target_distance := to_target.length()
+	var target_local := Vector3(0.0, 0.0, 1.0)
+	if target_distance > 0.05:
+		target_local = body_skeleton.global_transform.basis.inverse() * to_target.normalized()
 
 	var ball_attention := 1.0 - clampf(target_distance / 14.0, 0.0, 1.0)
 	var gaze_yaw := clampf(atan2(target_local.x, target_local.z), -0.85, 0.85)
 	var gaze_pitch := clampf(-atan2(target_local.y, Vector2(target_local.x, target_local.z).length()), -0.38, 0.38)
 	var local_velocity := body_skeleton.global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+	var speed := Vector2(velocity.x, velocity.z).length()
 	var forward_speed := clampf(local_velocity.z / 7.0, -1.0, 1.0)
 	var lateral_speed := clampf(local_velocity.x / 6.0, -1.0, 1.0)
 	var action_focus := 1.0 if animation_action in ["pass", "through_pass", "lob_pass", "lob_through", "shoot", "tackle", "slide", "trap", "receive", "dive"] else 0.55
+	var challenge := ball_attention * action_focus * weight
 
-	# Gaze follows the ball; the neck and head take progressively more of the turn.
+	# Head, neck and torso share the tracking turn instead of snapping the face.
+	_smart_add_bone_rotation("mixamorig_Spine", Quaternion(Vector3.UP, gaze_yaw * 0.10 * ball_attention * weight))
 	_smart_add_bone_rotation("mixamorig_Spine2", Quaternion(Vector3.UP, gaze_yaw * 0.16 * ball_attention * weight) * Quaternion(Vector3.RIGHT, -forward_speed * 0.035 * weight))
 	_smart_add_bone_rotation("mixamorig_Neck", Quaternion(Vector3.UP, gaze_yaw * 0.30 * ball_attention * weight))
 	_smart_add_bone_rotation("mixamorig_Head", Quaternion(Vector3.UP, gaze_yaw * 0.48 * ball_attention * weight) * Quaternion(Vector3.RIGHT, gaze_pitch * 0.55 * weight))
 
-	# Arms counterbalance lateral movement and open slightly during ball challenges.
+	# Arms counterbalance cuts and open for challenges. Goalkeepers spread their
+	# reach toward the predicted ball lane and raise it for high incoming balls.
 	var arm_swing := clampf(forward_speed * 0.10, -0.13, 0.13)
 	var arm_balance := lateral_speed * 0.12
-	var challenge := ball_attention * action_focus * weight
-	_smart_add_bone_rotation("mixamorig_LeftArm", Quaternion(Vector3.RIGHT, -arm_swing) * Quaternion(Vector3.BACK, -arm_balance - challenge * 0.10))
-	_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.RIGHT, arm_swing) * Quaternion(Vector3.BACK, arm_balance + challenge * 0.10))
-	_smart_add_bone_rotation("mixamorig_LeftForeArm", Quaternion(Vector3.RIGHT, challenge * 0.08))
-	_smart_add_bone_rotation("mixamorig_RightForeArm", Quaternion(Vector3.RIGHT, challenge * 0.08))
+	var keeper_reach := 0.0
+	if is_goalkeeper:
+		keeper_reach = clampf(target_local.x * 0.30, -0.28, 0.28) * ball_attention * weight
+	var high_ball := clampf(target_local.y * 0.22, -0.12, 0.24) * ball_attention * weight if is_goalkeeper else 0.0
+	_smart_add_bone_rotation("mixamorig_LeftArm", Quaternion(Vector3.RIGHT, -arm_swing - high_ball) * Quaternion(Vector3.BACK, -arm_balance - challenge * 0.10 - keeper_reach))
+	_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.RIGHT, arm_swing - high_ball) * Quaternion(Vector3.BACK, arm_balance + challenge * 0.10 + keeper_reach))
+	_smart_add_bone_rotation("mixamorig_LeftForeArm", Quaternion(Vector3.RIGHT, challenge * 0.08 - high_ball * 0.5))
+	_smart_add_bone_rotation("mixamorig_RightForeArm", Quaternion(Vector3.RIGHT, challenge * 0.08 - high_ball * 0.5))
 
-	# Small support-leg adjustments help the feet orient toward a nearby ball
-	# without fighting the main kick, tackle or locomotion animation.
-	if target_distance < 2.4 and not animation_action in ["pass", "through_pass", "lob_pass", "lob_through", "shoot", "dive", "slide"]:
-		var foot_side := -1.0 if target_local.x < 0.0 else 1.0
-		var foot_reach := (1.0 - clampf(target_distance / 2.4, 0.0, 1.0)) * weight
-		var support_bone := "mixamorig_LeftUpLeg" if foot_side < 0.0 else "mixamorig_RightUpLeg"
-		var ankle_bone := "mixamorig_LeftFoot" if foot_side < 0.0 else "mixamorig_RightFoot"
-		_smart_add_bone_rotation(support_bone, Quaternion(Vector3.UP, gaze_yaw * 0.10 * foot_reach))
-		_smart_add_bone_rotation(ankle_bone, Quaternion(Vector3.RIGHT, clampf(-target_local.y, -0.2, 0.2) * foot_reach))
+	# Procedural two-segment leg posture: hips aim the support leg at the ball,
+	# knees flex as the contact point gets close, and ankles angle for a touch.
+	# The authored kick/tackle clips remain responsible for the large motion.
+	var close_reach := (1.0 - clampf(target_distance / 2.0, 0.0, 1.0)) * weight
+	var action_is_kick := animation_action in ["pass", "through_pass", "lob_pass", "lob_through", "shoot", "volley"]
+	var action_is_tackle := animation_action in ["tackle", "slide"]
+	if target_distance < 2.6 and speed < 5.2:
+		var left_is_near := target_local.x < 0.0
+		var support_hip := "mixamorig_LeftUpLeg" if left_is_near else "mixamorig_RightUpLeg"
+		var support_knee := "mixamorig_LeftLeg" if left_is_near else "mixamorig_RightLeg"
+		var support_foot := "mixamorig_LeftFoot" if left_is_near else "mixamorig_RightFoot"
+		var foot_yaw := clampf(gaze_yaw * 0.20, -0.18, 0.18) * close_reach
+		var knee_flex := clampf(0.10 + (1.0 - target_distance / 2.6) * 0.34, 0.10, 0.44) * weight
+		_smart_add_bone_rotation(support_hip, Quaternion(Vector3.UP, foot_yaw) * Quaternion(Vector3.RIGHT, -clampf(target_local.y, -0.3, 0.5) * 0.10 * close_reach))
+		_smart_add_bone_rotation(support_knee, Quaternion(Vector3.RIGHT, -knee_flex))
+		_smart_add_bone_rotation(support_foot, Quaternion(Vector3.RIGHT, clampf(target_local.y * 0.18, -0.12, 0.12) * close_reach))
+
+	# A compact brace for a planted pass/shoot and a forward reach when
+	# challenging for the ball. Keep the effect subtle to avoid fighting clips.
+	if action_is_kick:
+		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.045 * weight) * Quaternion(Vector3.UP, gaze_yaw * 0.08 * weight))
+		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, 0.08 * weight))
+	elif action_is_tackle and target_distance < 3.0:
+		var lead_leg := "mixamorig_RightUpLeg" if target_local.x >= 0.0 else "mixamorig_LeftUpLeg"
+		var lead_knee := "mixamorig_RightLeg" if target_local.x >= 0.0 else "mixamorig_LeftLeg"
+		var reach := (1.0 - clampf(target_distance / 3.0, 0.0, 1.0)) * weight
+		_smart_add_bone_rotation(lead_leg, Quaternion(Vector3.RIGHT, -0.16 * reach))
+		_smart_add_bone_rotation(lead_knee, Quaternion(Vector3.RIGHT, -0.12 * reach))
+		_smart_add_bone_rotation("mixamorig_Spine", Quaternion(Vector3.RIGHT, 0.07 * reach))
 
 	smart_motion_active = not _smart_overlay_bases.is_empty()
 
