@@ -68,9 +68,11 @@ var reaction_elapsed := 0.0
 const CLIP_START := {"soccer_penalty_kick": 0.6, "kick_soccerball": 0.05, "kick_up_soccerball": 0.1, "soccer_tackle": 0.35}
 const CLIP_LOCK := {"soccer_tackle": 0.9, "goalkeeper_diving_save": 1.6, "goalkeeper_diving_save_(2)": 1.6}
 # Low-poly bone -> Mixamo bone.
-const BAKE_MAP := {"Pelvis": "Hips", "Spine": "Spine2", "Head": "Head", "ArmL": "LeftArm", "ForeL": "LeftForeArm",
-	"ArmR": "RightArm", "ForeR": "RightForeArm", "ThighL": "LeftUpLeg", "ShinL": "LeftLeg", "FootL": "LeftFoot",
-	"ThighR": "RightUpLeg", "ShinR": "RightLeg", "FootR": "RightFoot"}
+const BAKE_MAP := {"Pelvis": "Hips", "Spine": "Spine2", "Chest": "Spine1", "Neck": "Neck", "Head": "Head",
+	"ClavL": "LeftShoulder", "ArmL": "LeftArm", "ForeL": "LeftForeArm", "HandL": "LeftHand",
+	"ClavR": "RightShoulder", "ArmR": "RightArm", "ForeR": "RightForeArm", "HandR": "RightHand",
+	"ThighL": "LeftUpLeg", "ShinL": "LeftLeg", "FootL": "LeftFoot", "ToeL": "LeftToeBase",
+	"ThighR": "RightUpLeg", "ShinR": "RightLeg", "FootR": "RightFoot", "ToeR": "RightToeBase"}
 const BAKE_CLIPS := ["offensive_idle", "goalkeeper_idle", "goalkeeper_sidestep", "jog_forward", "jog_backward",
 	"jog_strafe_left", "jog_strafe_right", "jog_forward_diagonal", "kick_soccerball", "soccer_penalty_kick",
 	"kick_up_soccerball", "header_soccerball", "receive_soccerball", "soccer_tackle", "soccer_trip",
@@ -81,11 +83,32 @@ const MODEL_SCALE := 1.15
 const PACE := 0.72
 # name, parent, offset from parent (metres). Players face -Z.
 const BONES := [
-	["Pelvis", "", Vector3(0, 0.93, 0)], ["Spine", "Pelvis", Vector3(0, 0.10, 0)], ["Head", "Spine", Vector3(0, 0.52, 0)],
-	["ArmL", "Spine", Vector3(-0.25, 0.43, 0)], ["ForeL", "ArmL", Vector3(0, -0.29, 0)],
-	["ArmR", "Spine", Vector3(0.25, 0.43, 0)], ["ForeR", "ArmR", Vector3(0, -0.29, 0)],
-	["ThighL", "Pelvis", Vector3(-0.11, -0.05, 0)], ["ShinL", "ThighL", Vector3(0, -0.41, 0)], ["FootL", "ShinL", Vector3(0, -0.39, 0)],
-	["ThighR", "Pelvis", Vector3(0.11, -0.05, 0)], ["ShinR", "ThighR", Vector3(0, -0.41, 0)], ["FootR", "ShinR", Vector3(0, -0.39, 0)]]
+	# Core: pelvis, lower torso, chest, neck and head.
+	["Pelvis", "", Vector3(0, 0.93, 0)],
+	["Spine", "Pelvis", Vector3(0, 0.10, 0)],
+	["Chest", "Spine", Vector3(0, 0.24, 0)],
+	["Neck", "Chest", Vector3(0, 0.20, 0)],
+	["Head", "Neck", Vector3(0, 0.08, 0)],
+	# Left arm: clavicle, upper arm, forearm and hand.
+	["ClavL", "Chest", Vector3(-0.18, 0.16, 0)],
+	["ArmL", "ClavL", Vector3(-0.07, 0.03, 0)],
+	["ForeL", "ArmL", Vector3(0, -0.29, 0)],
+	["HandL", "ForeL", Vector3(0, -0.33, 0)],
+	# Right arm.
+	["ClavR", "Chest", Vector3(0.18, 0.16, 0)],
+	["ArmR", "ClavR", Vector3(0.07, 0.03, 0)],
+	["ForeR", "ArmR", Vector3(0, -0.29, 0)],
+	["HandR", "ForeR", Vector3(0, -0.33, 0)],
+	# Left leg: thigh, shin, foot and toe.
+	["ThighL", "Pelvis", Vector3(-0.11, -0.05, 0)],
+	["ShinL", "ThighL", Vector3(0, -0.41, 0)],
+	["FootL", "ShinL", Vector3(0, -0.39, 0)],
+	["ToeL", "FootL", Vector3(0, -0.04, -0.18)],
+	# Right leg.
+	["ThighR", "Pelvis", Vector3(0.11, -0.05, 0)],
+	["ShinR", "ThighR", Vector3(0, -0.41, 0)],
+	["FootR", "ShinR", Vector3(0, -0.39, 0)],
+	["ToeR", "FootR", Vector3(0, -0.04, -0.18)]]
 const SKINS := [Color(0.80, 0.58, 0.42), Color(0.62, 0.42, 0.29), Color(0.42, 0.27, 0.18)]
 
 static var _mesh_cache := {}
@@ -143,7 +166,7 @@ func set_lite(enabled: bool) -> void:
 	if model == null or lite_mode == enabled:
 		return
 	# Restore X Bot bone overrides before replacing its 65-bone skeleton with
-	# the compact 13-bone model (or switching back in the opposite direction).
+	# the compact 21-bone model (or switching back in the opposite direction).
 	_clear_smart_motion_overlay()
 	remove_child(model)
 	model.queue_free()
@@ -856,20 +879,26 @@ func _build_mesh(shirt: Color, skin: Color) -> ArrayMesh:
 	var shorts := shirt.darkened(0.6)
 	var dark := Color(0.06, 0.05, 0.05)
 	_part(st, "Pelvis", Vector3(0, -0.10, 0), Vector3(0, 0.12, 0), 0.17, 0.16, shorts)
-	_part(st, "Spine", Vector3(0, 0, 0), Vector3(0, 0.48, 0), 0.155, 0.23, shirt)
+	_part(st, "Spine", Vector3(0, 0, 0), Vector3(0, 0.26, 0), 0.155, 0.19, shirt)
+	_part(st, "Chest", Vector3(0, -0.02, 0), Vector3(0, 0.24, 0), 0.19, 0.23, shirt)
+	_part(st, "Neck", Vector3(0, -0.03, 0), Vector3(0, 0.10, 0), 0.055, 0.065, skin)
 	_part(st, "Head", Vector3(0, -0.06, 0), Vector3(0, 0.05, 0), 0.06, 0.06, skin)
 	_part(st, "Head", Vector3(0, 0.02, 0), Vector3(0, 0.14, 0), 0.09, 0.135, skin)
 	_part(st, "Head", Vector3(0, 0.14, 0), Vector3(0, 0.23, 0), 0.135, 0.10, skin)
 	_part(st, "Head", Vector3(0, 0.19, 0.02), Vector3(0, 0.27, 0.02), 0.14, 0.08, dark)
 	for side in ["L", "R"]:
+		var shoulder_sign := -1.0 if side == "L" else 1.0
+		_part(st, "Clav" + side, Vector3.ZERO, Vector3(shoulder_sign * 0.07, 0, 0), 0.065, 0.058, shirt)
 		_part(st, "Arm" + side, Vector3(0, 0.03, 0), Vector3(0, -0.14, 0), 0.085, 0.07, shirt)
 		_part(st, "Arm" + side, Vector3(0, -0.14, 0), Vector3(0, -0.30, 0), 0.058, 0.05, skin)
 		_part(st, "Fore" + side, Vector3(0, 0, 0), Vector3(0, -0.25, 0), 0.052, 0.038, skin)
 		_part(st, "Fore" + side, Vector3(0, -0.25, 0), Vector3(0, -0.33, 0), 0.05, 0.035, skin)
+		_part(st, "Hand" + side, Vector3(0, 0, 0), Vector3(0, -0.07, 0.025), 0.045, 0.038, skin)
 		_part(st, "Thigh" + side, Vector3(0, 0.02, 0), Vector3(0, -0.23, 0), 0.105, 0.09, shorts)
 		_part(st, "Thigh" + side, Vector3(0, -0.23, 0), Vector3(0, -0.42, 0), 0.078, 0.062, skin)
 		_part(st, "Shin" + side, Vector3(0, 0.01, 0), Vector3(0, -0.39, 0), 0.072, 0.05, shirt)
 		_part(st, "Foot" + side, Vector3(0, -0.02, 0.07), Vector3(0, -0.04, -0.18), 0.075, 0.055, dark)
+		_part(st, "Toe" + side, Vector3.ZERO, Vector3(0, 0, -0.10), 0.055, 0.035, dark)
 	if _material == null:
 		_material = StandardMaterial3D.new()
 		_material.vertex_color_use_as_albedo = true
