@@ -1501,8 +1501,12 @@ func _update_set_piece_movement(delta: float) -> void:
 	if restart_kind == "CORNER":
 		taker_target += infield * 0.85
 	var gap := _flat(taker_target - restart_taker.global_position)
-	if restart_phase == "APPROACH" and gap.length() > 1.05:
-		_set_ai_movement(restart_taker, taker_target, 4.8)
+	if restart_phase == "APPROACH" and gap.length() > 1.35:
+		# The taker has priority over formation separation so nearby bodies
+		# cannot continually push him away from the stationary restart ball.
+		var taker_direction := _constrain_player_direction(restart_taker, gap)
+		restart_taker.move_direction = taker_direction.normalized() if taker_direction.length_squared() > 0.01 else Vector3.ZERO
+		restart_taker.move_speed = 4.8
 		restart_taker.sprinting = gap.length() > 7.0
 		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-infield.x, -infield.z), delta * 2.8)
 		return
