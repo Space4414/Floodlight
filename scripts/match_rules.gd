@@ -10,6 +10,9 @@ var restart_kind := ""
 var restart_home := true
 var restart_taker: MatchPlayer
 var restart_timer := 0.0
+var restart_phase := ""
+var restart_spot := Vector3.ZERO
+var restart_ball_held := false
 var last_touch_home := true
 var aim := Vector3(0, 0, 1)
 var ring: Node3D
@@ -1386,15 +1389,20 @@ func _update_goal_detection() -> void:
 
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	restart_kind = kind
+	restart_phase = "APPROACH" if kind in ["CORNER", "KICK-IN"] else ""
+	restart_spot = spot
+	restart_ball_held = false
 	spin = Vector3.ZERO
 	for player: MatchPlayer in _all_players:
 		player.reset_state()
+		player.velocity = Vector3.ZERO
+		player.move_direction = Vector3.ZERO
+		player.sprinting = false
 	receiver_player = null
 	ball_owner = null
 	charging = ""
-	ball_owner = null
 	restart_home = for_home
-	restart_timer = 1.5
+	restart_timer = 0.0 if restart_phase != "" else 1.5
 	press_held = false
 	possession_known = false
 	ball.linear_velocity = Vector3.ZERO
@@ -1405,39 +1413,45 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var opponents := away_players if for_home else home_players
 	restart_taker = team[0] if kind == "GOAL KICK" else _closest_outfield_player(team)
 	var infield := Vector3(-spot.x, 0.0, -spot.z).normalized()
-	for player: MatchPlayer in _all_players:
-		player.velocity = Vector3.ZERO
-		player.move_direction = Vector3.ZERO
-		player.sprinting = false
-	if kind == "CORNER":
-		var side := signf(spot.z)
-		for i in range(5, 11):
-			for player: MatchPlayer in [team[i], opponents[i - 4]]:
-				if player == restart_taker:
-					continue
-				var shift := 1.2 if opponents.has(player) else 0.0
-				player.global_position = Vector3((i - 7.5) * 3.5 + shift, 0.0, side * (FIELD_HALF_LENGTH - 7.0 - (i % 3) * 3.0))
-	for player: MatchPlayer in opponents:
-		var away_from := player.global_position - spot
-		away_from.y = 0.0
-		if not player.is_goalkeeper and away_from.length() < 9.15:
-			player.global_position = Vector3(spot.x, 0.0, spot.z) + infield * 10.0
-	restart_taker.global_position = Vector3(spot.x, 0.0, spot.z) - infield * 0.9
+	if kind == "KICK-IN":
+		infield = Vector3(-signf(spot.x), 0.0, 0.0)
 	aim = infield
-	restart_taker.rotation.y = atan2(-infield.x, -infield.z)
+	if restart_phase == "":
+		for player: MatchPlayer in opponents:
+			var away_from := player.global_position - spot
+			away_from.y = 0.0
+			if not player.is_goalkeeper and away_from.length() < 9.15:
+				player.global_position = Vector3(spot.x, 0.0, spot.z) + infield * 10.0
+		restart_taker.global_position = Vector3(spot.x, 0.0, spot.z) - infield * 0.9
+		restart_taker.rotation.y = atan2(-infield.x, -infield.z)
 	if for_home:
 		_select_player(home_players.find(restart_taker))
 	pass_requested = false
 	shoot_requested = false
 	if hud_label:
-		hud_label.text = "%s  •  %s\n%s" % [kind, "RED" if for_home else "BLUE", "Aim with the stick, then PASS or SHOOT" if for_home else "Get ready..."]
+		hud_label.text = "%s  •  %s\\n%s" % [kind, "RED" if for_home else "BLUE", "Move into position, then PASS or SHOOT" if for_home else "Players are getting into position..."]
 
 
 func _update_restart(delta: float) -> void:
 	touch_controls.set_defending_state(false)
-	restart_timer -= delta
 	switch_requested = false
 	tackle_requested = false
+	if restart_phase != "":
+		_update_set_piece_movement(delta)
+		var shoot := shoot_requested or Input.is_action_just_pressed("shoot_ball")
+		var passing := pass_requested or Input.is_action_just_pressed("pass_ball")
+		pass_requested = false
+		shoot_requested = false
+		if restart_phase != "READY":
+			return
+		restart_timer -= delta
+		if restart_home:
+			if shoot or passing:
+				_take_restart(shoot)
+		elif restart_timer <= 0.0:
+			_take_restart(false)
+		return
+	restart_timer -= delta
 	var shoot := shoot_requested or Input.is_action_just_pressed("shoot_ball")
 	var passing := pass_requested or Input.is_action_just_pressed("pass_ball")
 	pass_requested = false
@@ -1449,9 +1463,74 @@ func _update_restart(delta: float) -> void:
 		_take_restart(false)
 
 
+func _update_set_piece_movement(delta: float) -> void:
+	if restart_taker == null or not is_instance_valid(restart_taker):
+		return
+	var team: Array[MatchPlayer] = home_players if restart_home else away_players
+	var opponents: Array[MatchPlayer] = away_players if restart_home else home_players
+	var side := signf(restart_spot.z)
+	var infield := _flat(-restart_spot).normalized()
+	if restart_kind == "KICK-IN":
+		infield = Vector3(-signf(restart_spot.x), 0.0, 0.0)
+	elif restart_kind == "CORNER":
+		for i in range(1, team.size()):
+			var runner: MatchPlayer = team[i]
+			if runner == restart_taker or runner.is_goalkeeper:
+				continue
+			var lane := float(i - 5)
+			var target := Vector3(clampf(lane * 2.25, -13.0, 13.0), 0.0, side * (FIELD_HALF_LENGTH - 6.0 - float(i % 3) * 2.0))
+			_set_ai_movement(runner, target, 4.8)
+		for i in range(1, opponents.size()):
+			var marker: MatchPlayer = opponents[i]
+			if marker.is_goalkeeper:
+				continue
+			var lane := float(i - 5)
+			var target := Vector3(clampf(lane * 2.15, -12.0, 12.0), 0.0, side * (FIELD_HALF_LENGTH - 4.5 - float(i % 3) * 2.0))
+			_set_ai_movement(marker, target, 4.4)
+	else:
+		for i in range(1, team.size()):
+			var support: MatchPlayer = team[i]
+			if support.is_goalkeeper or support == restart_taker:
+				continue
+			var target := support.formation_position
+			target += infield * (3.0 if i % 2 == 0 else 6.0)
+			_set_ai_movement(support, target, 4.2)
+	# The taker walks/runs to the stationary ball. No player is teleported and
+	# the broadcast camera remains on its normal, continuously smoothed track.
+	var taker_target := restart_spot
+	if restart_kind == "CORNER":
+		taker_target -= infield * 0.85
+	var gap := _flat(taker_target - restart_taker.global_position)
+	if restart_phase == "APPROACH" and gap.length() > 1.05:
+		_set_ai_movement(restart_taker, taker_target, 4.8)
+		restart_taker.sprinting = gap.length() > 7.0
+		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-infield.x, -infield.z), delta * 2.8)
+		return
+	if restart_phase == "APPROACH":
+		restart_taker.move_direction = Vector3.ZERO
+		restart_taker.sprinting = false
+		restart_taker.velocity.x = 0.0
+		restart_taker.velocity.z = 0.0
+		restart_taker.rotation.y = atan2(-infield.x, -infield.z)
+		restart_phase = "READY"
+		restart_timer = 0.85
+		if restart_kind == "KICK-IN":
+			restart_ball_held = true
+			restart_taker.play_action("receive", 0.55)
+	if restart_ball_held:
+		var facing := _facing(restart_taker)
+		var hand_position := restart_taker.global_position + facing * 0.24 + Vector3.UP * 1.42
+		ball.global_position = ball.global_position.lerp(hand_position, clampf(delta * 14.0, 0.0, 1.0))
+		ball.linear_velocity = Vector3.ZERO
+		ball.angular_velocity = Vector3.ZERO
+		ball.freeze = true
+
+
 func _take_restart(shoot: bool) -> void:
 	var kind := restart_kind
 	restart_kind = ""
+	restart_phase = ""
+	restart_ball_held = false
 	ball.freeze = false
 	var controlled := selected_player
 	selected_player = restart_taker
@@ -1463,7 +1542,24 @@ func _take_restart(shoot: bool) -> void:
 		aim = mate.global_position - ball.global_position
 		aim.y = 0.0
 		aim = aim.normalized()
-	if kind == "CORNER" and (shoot or not restart_home):
+	if kind == "KICK-IN":
+		var throw_direction := _flat(aim).normalized()
+		if throw_direction.length_squared() < 0.01:
+			throw_direction = Vector3(-signf(ball.global_position.x), 0.0, 0.0)
+		var throw_power := power
+		var throw_speed := lerpf(9.5, 17.0, throw_power) if not shoot else lerpf(14.0, 21.0, throw_power)
+		var throw_lift := lerpf(3.8, 5.4, throw_power) if not shoot else lerpf(6.0, 8.2, throw_power)
+		var thrower := restart_taker
+		var hand_position := thrower.global_position + _facing(thrower) * 0.24 + Vector3.UP * 1.42
+		ball.global_position = hand_position
+		# Use a dedicated imported throw-in clip when the model provides one.
+		# The fallback remains neutral rather than showing a misleading kick.
+		if thrower._play_xbot_clip("throw_in", true):
+			thrower._holding = true
+			thrower.animation_action = "throw_in"
+			thrower.action_time = 0.65
+		_kick(throw_direction * throw_speed + Vector3.UP * throw_lift)
+	elif kind == "CORNER" and (shoot or not restart_home):
 		var cross := Vector3(0, 0, signf(ball.global_position.z) * (FIELD_HALF_LENGTH - 9.0)) - ball.global_position
 		cross.y = 0.0
 		_kick(cross * 0.62 + Vector3.UP * 7.5)
@@ -1488,6 +1584,9 @@ func _face_forward() -> void:
 
 func _reset_positions() -> void:
 	restart_kind = ""
+	restart_phase = ""
+	restart_spot = Vector3.ZERO
+	restart_ball_held = false
 	spin = Vector3.ZERO
 	lofted = false
 	receiver_player = null
