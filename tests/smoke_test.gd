@@ -551,6 +551,51 @@ func _run_smoke_test() -> void:
 			_fail("%s landing marker is wrong." % kind)
 			return
 
+	# Set pieces must be approached naturally instead of snapping the taker
+	# or the supporting players into their restart positions.
+	scene._reset_positions()
+	var corner_spot := Vector3(scene.FIELD_HALF_WIDTH - 0.3, 0.2, scene.FIELD_HALF_LENGTH - 0.3)
+	var corner_taker: MatchPlayer = scene.home_players[scene._closest_outfield_player(scene.home_players) == null and 9 or scene.home_players.find(scene._closest_outfield_player(scene.home_players))]
+	var corner_start := corner_taker.global_position
+	scene._start_restart("CORNER", true, corner_spot)
+	if scene.restart_phase != "APPROACH" or corner_taker.global_position.distance_to(corner_start) > 0.01:
+		_fail("Corner taker was teleported instead of approaching the ball.")
+		return
+	for i in 420:
+		await physics_frame
+		if scene.restart_phase == "READY":
+			break
+	if scene.restart_phase != "READY" or corner_taker.global_position.distance_to(scene.restart_spot) > 1.8:
+		_fail("Corner taker did not run naturally to the corner arc.")
+		return
+	scene._take_restart(false)
+	if scene.restart_kind != "":
+		_fail("Corner restart did not return to live play.")
+		return
+
+	# A throw-in player runs to the ball, picks it up, and waits with it held
+	# before the user can release the throw.
+	scene._reset_positions()
+	var throw_spot := Vector3(scene.FIELD_HALF_WIDTH - 0.2, 0.2, 5.0)
+	scene._start_restart("KICK-IN", true, throw_spot)
+	var throw_taker: MatchPlayer = scene.restart_taker
+	for i in 420:
+		await physics_frame
+		if scene.restart_phase == "READY":
+			break
+	if scene.restart_phase != "READY" or not scene.restart_ball_held:
+		_fail("Throw-in did not complete its ball-retrieval sequence.")
+		return
+	if scene.ball.global_position.y < 1.0 or scene.ball.global_position.distance_to(throw_taker.global_position) > 2.0:
+		_fail("Throw-in ball was not visibly held by the taker.")
+		return
+	scene.aim = Vector3(-1.0, 0.0, 0.0)
+	scene.power = 0.55
+	scene._take_restart(false)
+	if scene.restart_kind != "" or scene.ball.freeze or scene.ball.linear_velocity.y <= 0.0:
+		_fail("Throw-in did not release the ball into live play.")
+		return
+
 	# Each case: ball position, last touch by home, expected restart, home takes it.
 	for case in [[Vector3(20, 0.2, 59), false, "CORNER", true], [Vector3(20, 0.2, 59), true, "GOAL KICK", false],
 			[Vector3(-20, 0.2, -59), true, "CORNER", false], [Vector3(-20, 0.2, -59), false, "GOAL KICK", true],
