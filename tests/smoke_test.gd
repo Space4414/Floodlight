@@ -567,7 +567,7 @@ func _run_smoke_test() -> void:
 		if scene.restart_phase == "READY":
 			break
 	if scene.restart_phase != "READY" or corner_taker.global_position.distance_to(scene.restart_spot) > 2.2:
-		_fail("Corner taker did not run naturally to the corner arc.")
+		_fail("Corner approach failed: phase=%s taker=%s spot=%s gap=%s move=%s velocity=%s selected=%s" % [scene.restart_phase, corner_taker.global_position, scene.restart_spot, corner_taker.global_position.distance_to(scene.restart_spot), corner_taker.move_direction, corner_taker.velocity, scene.restart_taker == corner_taker])
 		return
 	scene._take_restart(false)
 	if scene.restart_kind != "":
