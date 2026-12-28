@@ -362,11 +362,37 @@ func _run_smoke_test() -> void:
 		_fail("Smart switching did not select the best-positioned player for a loose ball.")
 		return
 
-	# Camera height is adjustable and changes the broadcast camera offset.
+	# Broadcast camera keeps the ball and selected player in a smooth shared frame.
 	scene._on_camera_height_changed(38.0)
 	scene._update_camera(1.0)
 	if absf(scene.camera.global_position.y - 38.0) > 0.5:
 		_fail("Camera height setting did not update the camera position.")
+		return
+	if scene.camera.fov < 38.0 or scene.camera.fov > 49.0:
+		_fail("Broadcast camera dynamic zoom moved outside its safe field of view.")
+		return
+
+	# Goal replay records both team transforms and the active Mixamo clip state.
+	scene._goal_replay_buffer.clear()
+	scene._capture_goal_replay_frame(true)
+	match_ball_body.global_position += Vector3(0.5, 0.0, 0.0)
+	scene._capture_goal_replay_frame(true)
+	if scene._goal_replay_buffer.size() != 2:
+		_fail("Goal replay did not capture a rolling pair of match snapshots.")
+		return
+	if scene._goal_replay_buffer[0]["players"].size() != 22 or scene._goal_replay_buffer[0]["clips"].size() != 22:
+		_fail("Goal replay snapshots must preserve all 22 players and their animation states.")
+		return
+	if not scene._begin_goal_replay():
+		_fail("Goal replay did not start from its recorded snapshots.")
+		return
+	for frame in 12:
+		await physics_frame
+	if scene._goal_replay_active:
+		_fail("Short replay playback did not finish and restore the live match.")
+		return
+	if controlled_player.is_physics_processing() == false:
+		_fail("Player physics was not restored after replay playback.")
 		return
 	if scene.touch_controls._camera_slider == null:
 		_fail("Camera height slider is missing from the touch controls.")
