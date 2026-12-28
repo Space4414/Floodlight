@@ -1508,6 +1508,23 @@ func _update_set_piece_movement(delta: float) -> void:
 		taker_target += infield * 0.85
 	var gap := _flat(taker_target - restart_taker.global_position)
 	if restart_phase == "APPROACH" and gap.length() > 1.35:
+		# Clear a narrow running lane instead of letting the taker become
+		# trapped behind stationary teammates or markers in the set-piece crowd.
+		var path_direction := gap.normalized()
+		var path_side := Vector3(-path_direction.z, 0.0, path_direction.x)
+		for blocker: MatchPlayer in _all_players:
+			if blocker == restart_taker or blocker.is_goalkeeper or blocker.is_ragdolled:
+				continue
+			var relative := _flat(blocker.global_position - restart_taker.global_position)
+			var along := relative.dot(path_direction)
+			var lateral := absf(relative.dot(path_side))
+			if along > 0.35 and along < 3.8 and lateral < 1.55:
+				var side_sign := signf(relative.dot(path_side))
+				if absf(side_sign) < 0.1:
+					side_sign = 1.0 if blocker.global_position.x >= restart_taker.global_position.x else -1.0
+				blocker.move_direction = path_side * side_sign
+				blocker.move_speed = 5.0
+				blocker.sprinting = false
 		# The taker has priority over formation separation so nearby bodies
 		# cannot continually push him away from the stationary restart ball.
 		var taker_direction := _constrain_player_direction(restart_taker, gap)
