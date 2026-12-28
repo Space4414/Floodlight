@@ -69,8 +69,8 @@ const CLIP_START := {"soccer_penalty_kick": 0.6, "kick_soccerball": 0.05, "kick_
 const CLIP_LOCK := {"soccer_tackle": 0.9, "goalkeeper_diving_save": 1.6, "goalkeeper_diving_save_(2)": 1.6}
 # Low-poly bone -> Mixamo bone.
 const BAKE_MAP := {"Pelvis": "Hips", "Spine": "Spine1", "Chest": "Spine2", "Neck": "Neck", "Head": "Head",
-	"ClavL": "LeftShoulder", "ArmL": "LeftArm", "ForeL": "LeftForeArm", "HandL": "LeftHand",
-	"ClavR": "RightShoulder", "ArmR": "RightArm", "ForeR": "RightForeArm", "HandR": "RightHand",
+	"ClavL": "LeftShoulder", "ShoulderL": "LeftArm", "ArmL": "LeftArm", "ForeL": "LeftForeArm", "HandL": "LeftHand",
+	"ClavR": "RightShoulder", "ShoulderR": "RightArm", "ArmR": "RightArm", "ForeR": "RightForeArm", "HandR": "RightHand",
 	"ThighL": "LeftUpLeg", "ShinL": "LeftLeg", "FootL": "LeftFoot", "ToeL": "LeftToeBase",
 	"ThighR": "RightUpLeg", "ShinR": "RightLeg", "FootR": "RightFoot", "ToeR": "RightToeBase"}
 const BAKE_CLIPS := ["offensive_idle", "goalkeeper_idle", "goalkeeper_sidestep", "jog_forward", "jog_backward",
@@ -91,12 +91,14 @@ const BONES := [
 	["Head", "Neck", Vector3(0, 0.08, 0)],
 	# Left arm: clavicle, upper arm, forearm and hand.
 	["ClavL", "Chest", Vector3(-0.18, 0.16, 0)],
-	["ArmL", "ClavL", Vector3(-0.07, 0.03, 0)],
+	["ShoulderL", "ClavL", Vector3(-0.07, 0.03, 0)],
+	["ArmL", "ShoulderL", Vector3.ZERO],
 	["ForeL", "ArmL", Vector3(0, -0.29, 0)],
 	["HandL", "ForeL", Vector3(0, -0.33, 0)],
 	# Right arm.
 	["ClavR", "Chest", Vector3(0.18, 0.16, 0)],
-	["ArmR", "ClavR", Vector3(0.07, 0.03, 0)],
+	["ShoulderR", "ClavR", Vector3(0.07, 0.03, 0)],
+	["ArmR", "ShoulderR", Vector3.ZERO],
 	["ForeR", "ArmR", Vector3(0, -0.29, 0)],
 	["HandR", "ForeR", Vector3(0, -0.33, 0)],
 	# Left leg: thigh, shin, foot and toe.
@@ -889,7 +891,9 @@ func _build_mesh(shirt: Color, skin: Color) -> ArrayMesh:
 	for side in ["L", "R"]:
 		var shoulder_sign := -1.0 if side == "L" else 1.0
 		_part(st, "Clav" + side, Vector3.ZERO, Vector3(shoulder_sign * 0.07, 0, 0), 0.065, 0.058, shirt)
-		_part(st, "Arm" + side, Vector3(0, 0.03, 0), Vector3(0, -0.14, 0), 0.085, 0.07, shirt)
+		# Rounded shoulder cap follows its own upper-arm pivot instead of the torso.
+		_part(st, "Shoulder" + side, Vector3(0, 0.04, 0), Vector3(0, -0.09, 0), 0.105, 0.082, shirt)
+		_part(st, "Arm" + side, Vector3(0, 0.03, 0), Vector3(0, -0.14, 0), 0.082, 0.07, shirt)
 		_part(st, "Arm" + side, Vector3(0, -0.14, 0), Vector3(0, -0.30, 0), 0.058, 0.05, skin)
 		_part(st, "Fore" + side, Vector3(0, 0, 0), Vector3(0, -0.25, 0), 0.052, 0.038, skin)
 		_part(st, "Fore" + side, Vector3(0, -0.25, 0), Vector3(0, -0.33, 0), 0.05, 0.035, skin)

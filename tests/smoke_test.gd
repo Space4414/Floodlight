@@ -322,10 +322,10 @@ func _run_smoke_test() -> void:
 	if lite == null or not controlled_player.lite_mode or lite.get_bone_global_pose(lite.find_bone("Head")).origin.y > 1.1:
 		_fail("Lite model did not play the baked dive.")
 		return
-	if lite.get_bone_count() != 21:
-		_fail("Lite player rig must expose the complete 21-bone structure.")
+	if lite.get_bone_count() != 23:
+		_fail("Lite player rig must expose the complete 23-bone structure.")
 		return
-	for required_bone in ["Chest", "Neck", "ClavL", "HandL", "ClavR", "HandR", "ToeL", "ToeR"]:
+	for required_bone in ["Chest", "Neck", "ClavL", "ShoulderL", "HandL", "ClavR", "ShoulderR", "HandR", "ToeL", "ToeR"]:
 		if lite.find_bone(required_bone) < 0:
 			_fail("Lite player rig is missing bone: " + required_bone)
 			return
