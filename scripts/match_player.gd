@@ -394,9 +394,10 @@ func _smart_add_bone_rotation(bone_name: String, offset: Quaternion) -> void:
 	var bone_index := body_skeleton.find_bone(bone_name)
 	if bone_index < 0:
 		return
-	var base_rotation := body_skeleton.get_bone_pose_rotation(bone_index)
-	_smart_overlay_bases[bone_index] = base_rotation
-	body_skeleton.set_bone_pose_rotation(bone_index, base_rotation * offset)
+	if not _smart_overlay_bases.has(bone_index):
+		_smart_overlay_bases[bone_index] = body_skeleton.get_bone_pose_rotation(bone_index)
+	var current_rotation := body_skeleton.get_bone_pose_rotation(bone_index)
+	body_skeleton.set_bone_pose_rotation(bone_index, current_rotation * offset)
 
 
 func _apply_smart_motion(delta: float) -> void:
