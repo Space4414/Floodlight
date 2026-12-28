@@ -265,10 +265,10 @@ func _tint_xbot_meshes(node: Node, shirt: Color) -> void:
 			var kit_color := shirt.darkened(0.58) if String(mesh_instance.name).to_lower().contains("joints") else shirt
 			var material_key := kit_color.to_html()
 			if not _xbot_material_cache.has(material_key):
-				var kit_material := StandardMaterial3D.new()
-				kit_material.albedo_color = kit_color
-				kit_material.roughness = 0.88
-				_xbot_material_cache[material_key] = kit_material
+				var new_material := StandardMaterial3D.new()
+				new_material.albedo_color = kit_color
+				new_material.roughness = 0.88
+				_xbot_material_cache[material_key] = new_material
 			var kit_material: Material = _xbot_material_cache[material_key]
 			for surface in mesh_instance.mesh.get_surface_count():
 				mesh_instance.set_surface_override_material(surface, kit_material)
