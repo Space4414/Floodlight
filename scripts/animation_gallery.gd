@@ -174,7 +174,7 @@ func _build_interface() -> void:
 	_list = ItemList.new()
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.allow_reselect = true
-	_list.allow_multiple_selection = true
+	_list.select_mode = ItemList.SELECT_MULTI
 	_list.item_selected.connect(_on_item_selected)
 	left.add_child(_list)
 
