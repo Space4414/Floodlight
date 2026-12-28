@@ -38,6 +38,7 @@ var _smart_right_foot_planted: bool = false
 var _smart_left_foot_anchor: Vector3 = Vector3.ZERO
 var _smart_right_foot_anchor: Vector3 = Vector3.ZERO
 var _smart_previous_speed: float = 0.0
+var _smart_bone_indices: Dictionary = {}
 
 var is_ragdolled: bool = false
 var down_time: float = 0.0
@@ -225,6 +226,9 @@ func _build_xbot(shirt: Color) -> bool:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_hips = skeleton.find_bone("mixamorig_Hips")
 	body_skeleton = skeleton
+	_smart_bone_indices.clear()
+	for bone_index in skeleton.get_bone_count():
+		_smart_bone_indices[skeleton.get_bone_name(bone_index)] = bone_index
 	xbot_animation_player = player
 	xbot_enabled = true
 	_tint_xbot_meshes(xbot_scene, shirt)
@@ -424,8 +428,17 @@ func _clear_smart_motion_overlay() -> void:
 	smart_motion_active = false
 
 
+func _smart_find_bone(bone_name: String) -> int:
+	if _smart_bone_indices.has(bone_name):
+		return int(_smart_bone_indices[bone_name])
+	var index := body_skeleton.find_bone(bone_name)
+	if index >= 0:
+		_smart_bone_indices[bone_name] = index
+	return index
+
+
 func _smart_add_bone_rotation(bone_name: String, offset: Quaternion) -> void:
-	var bone_index := body_skeleton.find_bone(bone_name)
+	var bone_index := _smart_find_bone(bone_name)
 	if bone_index < 0:
 		return
 	if not _smart_overlay_bases.has(bone_index):
@@ -444,13 +457,13 @@ func _smart_set_bone_rotation(bone_index: int, rotation: Quaternion) -> void:
 # the broad action; this solver adjusts hip/knee so the foot can reach a live
 # target without moving the CharacterBody3D or changing ball physics.
 func _smart_solve_leg_ik(upper_name: String, lower_name: String, foot_name: String, target_world: Vector3, strength: float) -> void:
-	var upper := body_skeleton.find_bone(upper_name)
-	var lower := body_skeleton.find_bone(lower_name)
-	var foot := body_skeleton.find_bone(foot_name)
+	var upper := _smart_find_bone(upper_name)
+	var lower := _smart_find_bone(lower_name)
+	var foot := _smart_find_bone(foot_name)
 	if upper < 0 or lower < 0 or foot < 0 or strength <= 0.001:
 		return
 	var target := body_skeleton.to_local(target_world)
-	for iteration in 3:
+	for iteration in 2:
 		for joint in [lower, upper]:
 			var joint_position := body_skeleton.get_bone_global_pose(joint).origin
 			var end_position := body_skeleton.get_bone_global_pose(foot).origin
@@ -490,8 +503,8 @@ func _smart_apply_gait_foot_lock(weight: float) -> void:
 	var left_stance := phase < 0.58
 	var right_stance := phase >= 0.50
 	var root_position := global_position
-	var left_index := body_skeleton.find_bone("mixamorig_LeftFoot")
-	var right_index := body_skeleton.find_bone("mixamorig_RightFoot")
+	var left_index := _smart_find_bone("mixamorig_LeftFoot")
+	var right_index := _smart_find_bone("mixamorig_RightFoot")
 	if left_index < 0 or right_index < 0:
 		return
 	var left_world := body_skeleton.to_global(body_skeleton.get_bone_global_pose(left_index).origin)
@@ -520,6 +533,14 @@ func _smart_apply_gait_foot_lock(weight: float) -> void:
 func _apply_smart_motion(delta: float) -> void:
 	if not smart_motion_enabled or body_skeleton == null or lite_mode or is_ragdolled:
 		return
+	# Keep the full authored Mixamo animation on every player, but reserve the
+	# expensive live pose/IK layer for players involved in the nearby play.
+	# Goalkeepers and active actions always retain their contextual response.
+	if not is_goalkeeper and not is_user_controlled and animation_action == "idle" and is_instance_valid(ball):
+		if global_position.distance_squared_to(ball.global_position) > 144.0:
+			_smart_left_foot_planted = false
+			_smart_right_foot_planted = false
+			return
 	var weight := clampf(smart_motion_strength, 0.0, 1.0)
 	if weight <= 0.001:
 		return
@@ -587,7 +608,7 @@ func _apply_smart_motion(delta: float) -> void:
 		# approach while leaving lifted swing-phase feet alone.
 		if not action_is_kick and not action_is_tackle and target_distance < 1.85:
 			var foot_name := "mixamorig_LeftFoot" if left_is_near else "mixamorig_RightFoot"
-			var foot_index := body_skeleton.find_bone(foot_name)
+			var foot_index := _smart_find_bone(foot_name)
 			var foot_world := body_skeleton.to_global(body_skeleton.get_bone_global_pose(foot_index).origin)
 			if foot_world.y <= global_position.y + 0.38:
 				var planted_world := foot_world
