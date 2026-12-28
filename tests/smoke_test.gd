@@ -128,6 +128,25 @@ func _run_smoke_test() -> void:
 	if hip_before_ik.angle_to(rig.get_bone_pose_rotation(ik_hip)) > 0.001 or knee_before_ik.angle_to(rig.get_bone_pose_rotation(ik_knee)) > 0.001:
 		_fail("Leg IK did not restore the original animated pose.")
 		return
+
+	# A grounded pass should plant the support foot beside the ball without
+	# replacing the authored kick animation.
+	match_ball_body.global_position = controlled_player.global_position + Vector3(0.0, 0.2, 0.9)
+	match_ball_body.linear_velocity = Vector3.ZERO
+	controlled_player.play_action("pass", 0.42)
+	var support_hip := rig.find_bone("mixamorig_LeftUpLeg")
+	var support_knee := rig.find_bone("mixamorig_LeftLeg")
+	var support_hip_before := rig.get_bone_pose_rotation(support_hip)
+	var support_knee_before := rig.get_bone_pose_rotation(support_knee)
+	controlled_player._apply_smart_motion(1.0 / 60.0)
+	var support_foot_planted := support_hip_before.angle_to(rig.get_bone_pose_rotation(support_hip)) > 0.001 or support_knee_before.angle_to(rig.get_bone_pose_rotation(support_knee)) > 0.001
+	if not support_foot_planted:
+		_fail("Pass action did not procedurally position the support foot.")
+		return
+	controlled_player._clear_smart_motion_overlay()
+	if support_hip_before.angle_to(rig.get_bone_pose_rotation(support_hip)) > 0.001 or support_knee_before.angle_to(rig.get_bone_pose_rotation(support_knee)) > 0.001:
+		_fail("Support-foot IK did not restore the kick animation pose.")
+		return
 	if rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y < 1.4:
 		_fail("X Bot bones are collapsed; the model would display wrongly.")
 		return
