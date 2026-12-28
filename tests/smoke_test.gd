@@ -363,7 +363,7 @@ func _run_smoke_test() -> void:
 		return
 
 	# A player switch must ease the camera target instead of snapping to the new player.
-	var camera_before_switch := scene.camera.global_position
+	var camera_before_switch: Vector3 = scene.camera.global_position
 	scene._select_player(8)
 	if scene._camera_switch_blend != 0.0:
 		_fail("Camera switch transition did not reset its blend.")
