@@ -157,6 +157,10 @@ func _run_smoke_test() -> void:
 	# pair contributions so player avoidance remains consistent.
 	var separation_a: MatchPlayer = home_team.get_node("Player_10")
 	var separation_b: MatchPlayer = away_team.get_node("Player_10")
+	var separation_test_index := 0
+	for test_player: MatchPlayer in match_scene.home_players + match_scene.away_players:
+		test_player.global_position = Vector3(30.0 + separation_test_index * 3.0, 0.0, 30.0)
+		separation_test_index += 1
 	separation_a.global_position = Vector3.ZERO
 	separation_b.global_position = Vector3(1.0, 0.0, 0.0)
 	match_scene._separation_cache_frame = -1
