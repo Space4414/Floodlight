@@ -68,7 +68,7 @@ var reaction_elapsed := 0.0
 const CLIP_START := {"soccer_penalty_kick": 0.6, "kick_soccerball": 0.05, "kick_up_soccerball": 0.1, "soccer_tackle": 0.35}
 const CLIP_LOCK := {"soccer_tackle": 0.9, "goalkeeper_diving_save": 1.6, "goalkeeper_diving_save_(2)": 1.6}
 # Low-poly bone -> Mixamo bone.
-const BAKE_MAP := {"Pelvis": "Hips", "Spine": "Spine2", "Chest": "Spine1", "Neck": "Neck", "Head": "Head",
+const BAKE_MAP := {"Pelvis": "Hips", "Spine": "Spine1", "Chest": "Spine2", "Neck": "Neck", "Head": "Head",
 	"ClavL": "LeftShoulder", "ArmL": "LeftArm", "ForeL": "LeftForeArm", "HandL": "LeftHand",
 	"ClavR": "RightShoulder", "ArmR": "RightArm", "ForeR": "RightForeArm", "HandR": "RightHand",
 	"ThighL": "LeftUpLeg", "ShinL": "LeftLeg", "FootL": "LeftFoot", "ToeL": "LeftToeBase",
