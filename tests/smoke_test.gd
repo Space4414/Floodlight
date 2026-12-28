@@ -37,22 +37,22 @@ func _run_smoke_test() -> void:
 		return
 
 	# Corner roles: near post, central six-yard, far post, penalty spot and edge cover.
-	var corner_role_geometry_probe := Vector3(37.7, 0.2, 57.2)
-	var near_run: Vector3 = match_scene._corner_attack_target(2, corner_role_geometry_probe)
-	var central_run: Vector3 = match_scene._corner_attack_target(3, corner_role_geometry_probe)
-	var far_run: Vector3 = match_scene._corner_attack_target(4, corner_role_geometry_probe)
-	var second_ball: Vector3 = match_scene._corner_attack_target(7, corner_role_geometry_probe)
+	var corner_roles_test_point := Vector3(37.7, 0.2, 57.2)
+	var near_run: Vector3 = match_scene._corner_attack_target(2, corner_roles_test_point)
+	var central_run: Vector3 = match_scene._corner_attack_target(3, corner_roles_test_point)
+	var far_run: Vector3 = match_scene._corner_attack_target(4, corner_roles_test_point)
+	var second_ball: Vector3 = match_scene._corner_attack_target(7, corner_roles_test_point)
 	if near_run.distance_to(far_run) < 4.0 or central_run.distance_to(near_run) < 1.0 or second_ball.distance_to(central_run) < 5.0:
 		_fail("Corner attacking roles collapsed into the same space.")
 		return
-	if match_scene._corner_defend_target(1, corner_role_geometry_probe, match_scene.home_players).distance_to(match_scene._corner_defend_target(3, corner_role_geometry_probe, match_scene.home_players)) < 4.0:
+	if match_scene._corner_defend_target(1, corner_roles_test_point, match_scene.home_players).distance_to(match_scene._corner_defend_target(3, corner_roles_test_point, match_scene.home_players)) < 4.0:
 		_fail("Corner defensive near-post and far-post zones overlapped.")
 		return
 	# Throw-ins create a short option, line option and inside pocket instead of a crowd.
-	var ai_throw_spot := Vector3(37.7, 0.2, 12.0)
-	var throw_short: Vector3 = match_scene._throw_in_attack_target(1, ai_throw_spot, 1.0)
-	var throw_line: Vector3 = match_scene._throw_in_attack_target(2, ai_throw_spot, 1.0)
-	var throw_inside: Vector3 = match_scene._throw_in_attack_target(3, ai_throw_spot, 1.0)
+	var throwin_roles_test_point := Vector3(37.7, 0.2, 12.0)
+	var throw_short: Vector3 = match_scene._throw_in_attack_target(1, throwin_roles_test_point, 1.0)
+	var throw_line: Vector3 = match_scene._throw_in_attack_target(2, throwin_roles_test_point, 1.0)
+	var throw_inside: Vector3 = match_scene._throw_in_attack_target(3, throwin_roles_test_point, 1.0)
 	if throw_short.distance_to(throw_line) < 3.0 or throw_inside.distance_to(throw_short) < 3.0:
 		_fail("Throw-in support options are too clustered.")
 		return
