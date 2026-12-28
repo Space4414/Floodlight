@@ -88,6 +88,8 @@ func _run_smoke_test() -> void:
 	if controlled_player.get_script() == null:
 		_fail("Match player controller script is missing.")
 		return
+	controlled_player.set_lite(false)
+	await process_frame
 	var rig := controlled_player.get_node_or_null("Model/XBot/Skeleton3D") as Skeleton3D
 	var xbot_player := controlled_player.get_node_or_null("Model/XBot/AnimationPlayer") as AnimationPlayer
 	if rig == null or rig.get_bone_count() < 60:
@@ -117,6 +119,7 @@ func _run_smoke_test() -> void:
 	controlled_player.ball = match_ball_body
 	match_ball_body.global_position = controlled_player.global_position + Vector3(3.5, 0.4, 1.0)
 	var head_bone := rig.find_bone("mixamorig_Head")
+	controlled_player._clear_smart_motion_overlay()
 	var head_before := rig.get_bone_pose_rotation(head_bone)
 	controlled_player._apply_smart_motion(1.0 / 60.0)
 	var head_during := rig.get_bone_pose_rotation(head_bone)
