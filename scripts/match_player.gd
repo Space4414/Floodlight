@@ -657,6 +657,12 @@ func _apply_smart_motion(delta: float) -> void:
 
 
 
+func _xbot_movement_threshold(current_clip: String) -> float:
+	var current_name := current_clip.trim_prefix("floodlight_").trim_prefix("floodlight/")
+	var was_locomoting := current_name.contains("jog_") or current_name.contains("sidestep")
+	return 0.22 if was_locomoting else 0.36
+
+
 func _choose_clip(delta: float, can_sprint: bool) -> void:
 	if action_time > 0.0:
 		action_time = maxf(0.0, action_time - delta)
@@ -670,10 +676,8 @@ func _choose_clip(delta: float, can_sprint: bool) -> void:
 
 	var local_velocity := global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var current_name := xbot_current_clip.trim_prefix("floodlight_").trim_prefix("floodlight/")
-	var was_locomoting := current_name.contains("jog_") or current_name.contains("sidestep")
 	# Hysteresis prevents idle/jog flicker when momentum settles around zero.
-	var movement_threshold := 0.22 if was_locomoting else 0.36
+	var movement_threshold := _xbot_movement_threshold(xbot_current_clip)
 	var clip := "goalkeeper_idle" if is_goalkeeper else "offensive_idle"
 	if speed > movement_threshold:
 		var forward := -local_velocity.z
