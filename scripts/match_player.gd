@@ -541,18 +541,34 @@ func _apply_smart_motion(delta: float) -> void:
 		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, -0.10 * keeper_ready))
 		_smart_add_bone_rotation("mixamorig_RightUpLeg", Quaternion(Vector3.RIGHT, -0.10 * keeper_ready))
 
-	# A compact brace for a planted pass/shoot and a forward reach when
-	# challenging for the ball. Keep the effect subtle to avoid fighting clips.
+	# Action-specific balance makes the same authored clips react to the
+	# actual contest instead of playing as fixed canned gestures.
 	if action_is_kick:
 		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.045 * weight) * Quaternion(Vector3.UP, gaze_yaw * 0.08 * weight))
 		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, 0.08 * weight))
 	elif action_is_tackle and target_distance < 3.0:
+		var reach := (1.0 - clampf(target_distance / 3.0, 0.0, 1.0)) * weight
 		var lead_leg := "mixamorig_RightUpLeg" if target_local.x >= 0.0 else "mixamorig_LeftUpLeg"
 		var lead_knee := "mixamorig_RightLeg" if target_local.x >= 0.0 else "mixamorig_LeftLeg"
-		var reach := (1.0 - clampf(target_distance / 3.0, 0.0, 1.0)) * weight
-		_smart_add_bone_rotation(lead_leg, Quaternion(Vector3.RIGHT, -0.16 * reach))
-		_smart_add_bone_rotation(lead_knee, Quaternion(Vector3.RIGHT, -0.12 * reach))
-		_smart_add_bone_rotation("mixamorig_Spine", Quaternion(Vector3.RIGHT, 0.07 * reach))
+		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.10 * reach) * Quaternion(Vector3.UP, gaze_yaw * 0.12 * reach))
+		_smart_add_bone_rotation(lead_leg, Quaternion(Vector3.RIGHT, -0.20 * reach))
+		_smart_add_bone_rotation(lead_knee, Quaternion(Vector3.RIGHT, -0.16 * reach))
+		_smart_add_bone_rotation("mixamorig_Spine", Quaternion(Vector3.RIGHT, 0.12 * reach))
+		_smart_add_bone_rotation("mixamorig_LeftArm", Quaternion(Vector3.BACK, -0.16 * reach))
+		_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.BACK, 0.16 * reach))
+		_smart_add_bone_rotation("mixamorig_LeftForeArm", Quaternion(Vector3.RIGHT, -0.10 * reach))
+		_smart_add_bone_rotation("mixamorig_RightForeArm", Quaternion(Vector3.RIGHT, -0.10 * reach))
+	elif animation_action == "shield" and target_distance < 2.8:
+		var brace := (1.0 - clampf(target_distance / 2.8, 0.0, 1.0)) * weight
+		var protect_side := -1.0 if target_local.x < 0.0 else 1.0
+		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.12 * brace) * Quaternion(Vector3.UP, -gaze_yaw * 0.18 * brace))
+		_smart_add_bone_rotation("mixamorig_Spine", Quaternion(Vector3.RIGHT, -0.08 * brace) * Quaternion(Vector3.UP, -gaze_yaw * 0.10 * brace))
+		_smart_add_bone_rotation("mixamorig_LeftArm", Quaternion(Vector3.BACK, -0.28 * brace * protect_side))
+		_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.BACK, 0.28 * brace * protect_side))
+		_smart_add_bone_rotation("mixamorig_LeftForeArm", Quaternion(Vector3.RIGHT, -0.18 * brace))
+		_smart_add_bone_rotation("mixamorig_RightForeArm", Quaternion(Vector3.RIGHT, -0.18 * brace))
+		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, -0.12 * brace) * Quaternion(Vector3.BACK, -0.08 * brace))
+		_smart_add_bone_rotation("mixamorig_RightUpLeg", Quaternion(Vector3.RIGHT, -0.12 * brace) * Quaternion(Vector3.BACK, 0.08 * brace))
 
 	smart_motion_active = not _smart_overlay_bases.is_empty()
 
