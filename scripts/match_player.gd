@@ -502,18 +502,39 @@ func _apply_smart_motion(delta: float) -> void:
 		_smart_add_bone_rotation(support_knee, Quaternion(Vector3.RIGHT, -knee_flex))
 		_smart_add_bone_rotation(support_foot, Quaternion(Vector3.RIGHT, clampf(target_local.y * 0.18, -0.12, 0.12) * close_reach))
 
-		# During a close approach, solve the near-side leg toward a grounded
-		# contact point just beside the ball. Never override active kick clips.
+		# Plant the approaching foot at its current ground contact instead of
+		# dragging it toward the ball. This reduces skating during a controlled
+		# approach while leaving lifted swing-phase feet alone.
 		if not action_is_kick and not action_is_tackle and target_distance < 1.85:
-			var to_player := global_position - target_position
-			to_player.y = 0.0
-			var contact_world := target_position + to_player.normalized() * 0.24
-			contact_world.y = global_position.y + 0.07
-			var ik_strength := (1.0 - clampf(target_distance / 1.85, 0.0, 1.0)) * weight * 0.82
-			if left_is_near:
-				_smart_solve_leg_ik("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", "mixamorig_LeftFoot", contact_world, ik_strength)
-			else:
-				_smart_solve_leg_ik("mixamorig_RightUpLeg", "mixamorig_RightLeg", "mixamorig_RightFoot", contact_world, ik_strength)
+			var foot_name := "mixamorig_LeftFoot" if left_is_near else "mixamorig_RightFoot"
+			var foot_index := body_skeleton.find_bone(foot_name)
+			var foot_world := body_skeleton.to_global(body_skeleton.get_bone_global_pose(foot_index).origin)
+			if foot_world.y <= global_position.y + 0.38:
+				var planted_world := foot_world
+				planted_world.y = global_position.y + 0.055
+				var ik_strength := (1.0 - clampf(target_distance / 1.85, 0.0, 1.0)) * weight * 0.72
+				if left_is_near:
+					_smart_solve_leg_ik("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", "mixamorig_LeftFoot", planted_world, ik_strength)
+				else:
+					_smart_solve_leg_ik("mixamorig_RightUpLeg", "mixamorig_RightLeg", "mixamorig_RightFoot", planted_world, ik_strength)
+
+	# During passes and shots, keep the non-kicking (left) foot beside the ball.
+	# The target is grounded and slightly behind the ball so the player braces
+	# before the authored right-foot swing reaches contact.
+	if action_is_kick and target_distance < 2.4 and is_instance_valid(ball):
+		var forward := -global_transform.basis.z
+		var support_target := ball.global_position - forward * 0.24 - global_transform.basis.x * 0.28
+		support_target.y = global_position.y + 0.055
+		var support_strength := (1.0 - clampf(target_distance / 2.4, 0.0, 1.0)) * weight * 0.76
+		_smart_solve_leg_ik("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", "mixamorig_LeftFoot", support_target, support_strength)
+
+	# Goalkeepers lower their centre of mass and widen their ready posture as
+	# the ball enters the danger area, before a save action is triggered.
+	if is_goalkeeper and target_distance < 7.0 and animation_action not in ["dive", "fall", "recover"]:
+		var keeper_ready := (1.0 - clampf(target_distance / 7.0, 0.0, 1.0)) * weight
+		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.055 * keeper_ready))
+		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, -0.10 * keeper_ready))
+		_smart_add_bone_rotation("mixamorig_RightUpLeg", Quaternion(Vector3.RIGHT, -0.10 * keeper_ready))
 
 	# A compact brace for a planted pass/shoot and a forward reach when
 	# challenging for the ball. Keep the effect subtle to avoid fighting clips.
