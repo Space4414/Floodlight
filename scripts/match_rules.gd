@@ -1413,6 +1413,7 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var opponents := away_players if for_home else home_players
 	restart_taker = team[0] if kind == "GOAL KICK" else _closest_outfield_player(team)
 	if restart_phase != "" and restart_taker != null:
+		restart_taker.set_physics_process(true)
 		# Give the set-piece runner a clear path through the formation. Normal
 		# physical player contacts are restored as soon as he reaches the ball.
 		restart_taker.collision_layer = 2
