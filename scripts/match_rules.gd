@@ -73,6 +73,14 @@ var _goal_replay_saved_fov := 42.0
 var _goal_replay_controls_were_visible := false
 var _last_shooter: MatchPlayer
 var _last_shot_time := -100.0
+var match_stats := {
+	"home_passes": 0, "away_passes": 0,
+	"home_passes_completed": 0, "away_passes_completed": 0,
+	"home_shots": 0, "away_shots": 0,
+	"home_tackles": 0, "away_tackles": 0,
+	"home_saves": 0, "away_saves": 0,
+	"home_possession": 0.0, "away_possession": 0.0
+}
 
 
 func _ready() -> void:
@@ -120,6 +128,7 @@ func _ready() -> void:
 	menu.resumed.connect(_resume_match)
 	menu.settings_changed.connect(_apply_game_settings)
 	menu.quit_to_title.connect(_return_to_title)
+	menu.match_details_requested.connect(_show_match_details)
 	add_child(menu)
 	menu.customize_requested.connect(_customize_controls)
 	menu.lite_changed.connect(_apply_lite)
@@ -138,6 +147,7 @@ func _on_match_start(level: int) -> void:
 	match_elapsed_seconds = 0.0
 	match_score = Vector2i.ZERO
 	_scoreboard_last_text = ""
+	_reset_match_stats()
 	_prepare_kickoff()
 	touch_controls.visible = false
 	get_tree().paused = true
@@ -328,6 +338,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if match_started and restart_kind == "":
 		match_elapsed_seconds += delta
+		if ball_owner != null:
+			var possession_key := "home_possession" if ball_owner.is_home_team else "away_possession"
+			match_stats[possession_key] = float(match_stats[possession_key]) + delta
 	_update_aim()
 	if restart_kind != "":
 		_update_restart(delta)
@@ -613,6 +626,12 @@ func _update_possession(delta: float) -> void:
 
 
 func _give_ball(player: MatchPlayer) -> void:
+	if receiver_player == player and player != null:
+		var completed_key := "home_passes_completed" if player.is_home_team else "away_passes_completed"
+		match_stats[completed_key] = int(match_stats[completed_key]) + 1
+	if player.is_goalkeeper and is_instance_valid(_last_shooter) and player.is_home_team != _last_shooter.is_home_team and match_elapsed_seconds - _last_shot_time < 5.0:
+		var saves_key := "home_saves" if player.is_home_team else "away_saves"
+		match_stats[saves_key] = int(match_stats[saves_key]) + 1
 	if ball_owner != null and ball_owner != player:
 		lockout[ball_owner] = 0.9
 		if ball_owner.is_home_team != player.is_home_team:
@@ -754,6 +773,8 @@ func _tackle() -> void:
 	var to_ball := _flat(ball.global_position - selected_player.global_position)
 	if to_ball.length() > 3.0 or lockout.has(selected_player) or selected_player.is_ragdolled:
 		return
+	var tackle_key := "home_tackles" if selected_player.is_home_team else "away_tackles"
+	match_stats[tackle_key] = int(match_stats[tackle_key]) + 1
 	selected_player.global_position += to_ball.limit_length(maxf(0.0, to_ball.length() - 0.7))
 	if ball_owner == null or (not ball_owner.is_goalkeeper and randf() < 0.75):
 		var carrier := ball_owner
@@ -1129,10 +1150,12 @@ func _shot_target() -> Vector3:
 func _pass_ball(kind: String = "pass") -> void:
 	_last_shooter = null
 	_last_shot_time = -100.0
+	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
+	var passes_key := "home_passes" if kicker.is_home_team else "away_passes"
+	match_stats[passes_key] = int(match_stats[passes_key]) + 1
 	var plan := _pass_plan(kind)
 	var mate: MatchPlayer = plan.receiver
 	var offset := _flat(plan.target - ball.global_position)
-	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
 	var kick_animation := "pass"
 	if kicker.is_goalkeeper:
 		# PASS is a user-directed keeper throw with a controllable arc.
@@ -1187,6 +1210,8 @@ func _shoot_ball() -> void:
 # Picks a chip, placed shot or drive, then works out the flight to the target.
 # Balance, pressure, distance and over-hitting all make it less accurate.
 func _smart_shot(kicker: MatchPlayer, target: Vector3, strength: float, curl: float) -> void:
+	var shots_key := "home_shots" if kicker.is_home_team else "away_shots"
+	match_stats[shots_key] = int(match_stats[shots_key]) + 1
 	_last_shooter = kicker
 	_last_shot_time = match_elapsed_seconds
 	var rivals := _team(not kicker.is_home_team)
@@ -1389,6 +1414,38 @@ func _select_player(index: int) -> void:
 		receiver_player = null
 	charging = ""
 	buffered = ""
+
+
+func _reset_match_stats() -> void:
+	match_stats = {
+		"home_passes": 0, "away_passes": 0,
+		"home_passes_completed": 0, "away_passes_completed": 0,
+		"home_shots": 0, "away_shots": 0,
+		"home_tackles": 0, "away_tackles": 0,
+		"home_saves": 0, "away_saves": 0,
+		"home_possession": 0.0, "away_possession": 0.0
+	}
+
+
+func _build_match_stats() -> Dictionary:
+	var home_time := float(match_stats["home_possession"])
+	var away_time := float(match_stats["away_possession"])
+	var total_time := home_time + away_time
+	var home_percent := int(round(home_time / total_time * 100.0)) if total_time > 0.0 else 50
+	return {
+		"home_score": match_score.x, "away_score": match_score.y,
+		"home_possession": home_percent, "away_possession": 100 - home_percent,
+		"home_passes": match_stats["home_passes"], "away_passes": match_stats["away_passes"],
+		"home_passes_completed": match_stats["home_passes_completed"], "away_passes_completed": match_stats["away_passes_completed"],
+		"home_shots": match_stats["home_shots"], "away_shots": match_stats["away_shots"],
+		"home_tackles": match_stats["home_tackles"], "away_tackles": match_stats["away_tackles"],
+		"home_saves": match_stats["home_saves"], "away_saves": match_stats["away_saves"],
+		"elapsed": int(match_elapsed_seconds)
+	}
+
+
+func _show_match_details() -> void:
+	menu.show_match_details(_build_match_stats())
 
 
 func _create_scoreboard() -> void:

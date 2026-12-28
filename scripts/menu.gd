@@ -5,6 +5,7 @@ signal kickoff_requested
 signal resumed
 signal settings_changed(graphics: String, stadium_enabled: bool, fps_optimization: bool, adaptive_controls: bool)
 signal quit_to_title
+signal match_details_requested
 signal customize_requested
 signal lite_changed(enabled: bool)
 var lite_players := false
@@ -120,8 +121,33 @@ func show_pause() -> void:
 	_title.text = "MATCH PAUSED"
 	_hint.text = "Take a breather. The match is frozen."
 	_button("RESUME MATCH", _resume)
+	_button("MATCH DETAILS", match_details_requested.emit)
 	_button("OPTIONS", _show_options)
 	_button("QUIT TO TITLE", _quit)
+
+
+func show_match_details(stats: Dictionary) -> void:
+	_page = "details"
+	visible = true
+	_clear_page()
+	_title.text = "MATCH DETAILS"
+	var elapsed := int(stats.get("elapsed", 0))
+	var minutes := int(elapsed / 60)
+	var seconds := elapsed % 60
+	var home_passes := int(stats.get("home_passes", 0))
+	var away_passes := int(stats.get("away_passes", 0))
+	var home_completed := int(stats.get("home_passes_completed", 0))
+	var away_completed := int(stats.get("away_passes_completed", 0))
+	var home_accuracy := int(round(float(home_completed) / float(home_passes) * 100.0)) if home_passes > 0 else 0
+	var away_accuracy := int(round(float(away_completed) / float(away_passes) * 100.0)) if away_passes > 0 else 0
+	_hint.text = "RED  %d  -  %d  BLUE     %02d:%02d\n\nPOSSESSION       %d%%  -  %d%%\nSHOTS                 %d  -  %d\nPASSES               %d  -  %d\nPASS ACCURACY   %d%%  -  %d%%\nTACKLES              %d  -  %d\nGOALKEEPER SAVES  %d  -  %d" % [
+		int(stats.get("home_score", 0)), int(stats.get("away_score", 0)), minutes, seconds,
+		int(stats.get("home_possession", 50)), int(stats.get("away_possession", 50)),
+		int(stats.get("home_shots", 0)), int(stats.get("away_shots", 0)),
+		home_passes, away_passes, home_accuracy, away_accuracy,
+		int(stats.get("home_tackles", 0)), int(stats.get("away_tackles", 0)),
+		int(stats.get("home_saves", 0)), int(stats.get("away_saves", 0))]
+	_button("BACK TO PAUSE", show_pause)
 
 
 func _resume() -> void:

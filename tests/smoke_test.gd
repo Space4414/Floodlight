@@ -25,6 +25,19 @@ func _run_smoke_test() -> void:
 		_fail("Match must remain paused until the kickoff confirmation.")
 		return
 	match_menu.call("_kickoff")
+	var initial_stats: Dictionary = match_scene._build_match_stats()
+	if not initial_stats.has("home_shots") or not initial_stats.has("home_possession"):
+		_fail("Match statistics were not initialized.")
+		return
+	match_menu.show_match_details(initial_stats)
+	if match_menu._page != "details":
+		_fail("Match Details screen did not open.")
+		return
+	match_menu.show_pause()
+	if match_menu._page != "pause":
+		_fail("Match Details did not return to the pause menu.")
+		return
+	match_menu.call("_resume")
 	if match_scene.get_tree().paused:
 		_fail("Kick-off confirmation did not unpause the match.")
 		return
