@@ -39,6 +39,7 @@ var _smart_left_foot_anchor: Vector3 = Vector3.ZERO
 var _smart_right_foot_anchor: Vector3 = Vector3.ZERO
 var _smart_previous_speed: float = 0.0
 var _smart_motion_accumulator: float = 0.0
+var _animation_update_accumulator: float = 0.0
 var _smart_bone_indices: Dictionary = {}
 
 var is_ragdolled: bool = false
@@ -413,6 +414,20 @@ func _xbot_action_clip(action: String) -> String:
 
 
 func _animate_xbot(delta: float, can_sprint: bool) -> void:
+	# Supporting players far from the ball need not evaluate 65-bone animation
+	# tracks at 60 Hz. Their clips advance with accumulated time at 30 Hz;
+	# selected players, keepers, nearby players and all active actions stay full-rate.
+	if not is_user_controlled and not is_goalkeeper and animation_action == "idle" and is_instance_valid(ball):
+		if global_position.distance_squared_to(ball.global_position) > 144.0:
+			_animation_update_accumulator += delta
+			if _animation_update_accumulator < (1.0 / 30.0):
+				return
+			delta = _animation_update_accumulator
+			_animation_update_accumulator = 0.0
+		else:
+			_animation_update_accumulator = 0.0
+	else:
+		_animation_update_accumulator = 0.0
 	_clear_smart_motion_overlay()
 	_choose_clip(delta, can_sprint)
 	_advance_clip(delta)
