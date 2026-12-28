@@ -38,7 +38,7 @@ func _run_smoke_test() -> void:
 	if match_scene.restart_phase != "READY" or match_scene.restart_taker == null:
 		_fail("A direct free kick did not enter its ready-to-take phase.")
 		return
-	var free_wall_center := match_scene.restart_spot + match_scene.aim * 9.2
+	var free_wall_center: Vector3 = match_scene.restart_spot + match_scene.aim * 9.2
 	var wall_distance := INF
 	for wall_index in range(1, 6):
 		wall_distance = minf(wall_distance, match_scene.away_players[wall_index].global_position.distance_to(free_wall_center))
