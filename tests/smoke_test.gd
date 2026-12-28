@@ -587,6 +587,9 @@ func _run_smoke_test() -> void:
 	if scene.restart_phase != "READY" or not scene.restart_ball_held:
 		_fail("Throw-in did not complete its ball-retrieval sequence.")
 		return
+	# Let the ball finish its short, visible hand-attachment blend.
+	for i in 20:
+		await physics_frame
 	if scene.ball.global_position.y < 1.0 or scene.ball.global_position.distance_to(throw_taker.global_position) > 2.0:
 		_fail("Throw-in ball was not visibly held by the taker.")
 		return
