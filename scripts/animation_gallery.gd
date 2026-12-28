@@ -340,8 +340,8 @@ func _build_preview() -> void:
 
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.25, 1.55, -4.4)
-	camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
 	world.add_child(camera)
+	camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
 
 	var packed := load(XBOT_PATH) as PackedScene
 	if packed == null:
@@ -484,7 +484,7 @@ func _refresh_list() -> void:
 		_on_item_selected(0)
 	else:
 		_selected_name = ""
-		_selected_action.clear()
+		_selected_action = {}
 		_update_export_mark_button()
 		_clip_title.text = "No matching entries"
 		_usage_label.text = ""
@@ -507,7 +507,7 @@ func _select_clip(clip_name: String, restart: bool) -> void:
 		return
 	_selected_name = clip_name
 	if _view_mode == "clips":
-		_selected_action.clear()
+		_selected_action = {}
 	var animation := _player.get_animation(clip_name)
 	animation.loop_mode = Animation.LOOP_LINEAR if _loop_check.button_pressed else Animation.LOOP_NONE
 	_player.speed_scale = _speed_slider.value

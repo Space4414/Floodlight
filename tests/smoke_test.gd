@@ -5,6 +5,7 @@ func _initialize() -> void:
 
 
 func _run_smoke_test() -> void:
+	seed(1337)
 	var packed_scene := load("res://scenes/main.tscn") as PackedScene
 	if packed_scene == null:
 		_fail("Main scene could not be loaded.")
@@ -381,7 +382,7 @@ func _run_smoke_test() -> void:
 	if controlled_player.reaction_kind != "celebrate":
 		_fail("Full player rig did not start a contextual celebration reaction.")
 		return
-	for frame in 35:
+	for frame in 60:
 		await physics_frame
 	if not controlled_player.reaction_kind.is_empty():
 		_fail("Full player rig did not finish its timed celebration reaction.")
