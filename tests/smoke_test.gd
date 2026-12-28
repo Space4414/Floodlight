@@ -362,6 +362,17 @@ func _run_smoke_test() -> void:
 		_fail("Smart switching did not select the best-positioned player for a loose ball.")
 		return
 
+	# A player switch must ease the camera target instead of snapping to the new player.
+	var camera_before_switch := scene.camera.global_position
+	scene._select_player(8)
+	if scene._camera_switch_blend != 0.0:
+		_fail("Camera switch transition did not reset its blend.")
+		return
+	scene._update_camera(1.0 / 60.0)
+	if scene._camera_switch_blend >= 1.0 or scene.camera.global_position.distance_to(camera_before_switch) > 3.0:
+		_fail("Camera jumped when control switched to another player.")
+		return
+
 	# Broadcast camera keeps the ball and selected player in a smooth shared frame.
 	scene._on_camera_height_changed(38.0)
 	scene._update_camera(1.0)
@@ -417,6 +428,23 @@ func _run_smoke_test() -> void:
 	scene._update_restart(1.0)
 	if scene.restart_kind != "KICKOFF":
 		_fail("The user's kickoff was taken automatically without input.")
+		return
+
+	# Home goal kicks also wait for user input instead of auto-releasing.
+	scene._start_restart("GOAL KICK", true, Vector3(0.0, 0.2, -scene.FIELD_HALF_LENGTH + 5.5))
+	if scene.restart_taker != scene.home_players[0] or scene.selected_player != scene.home_players[0]:
+		_fail("A home goal kick did not assign the goalkeeper as the controlled taker.")
+		return
+	scene.pass_requested = false
+	scene.shoot_requested = false
+	scene._update_restart(2.0)
+	if scene.restart_kind != "GOAL KICK":
+		_fail("A home goal kick was taken automatically.")
+		return
+	scene.pass_requested = true
+	scene._update_restart(1.0 / 60.0)
+	if scene.restart_kind != "" or scene.ball.linear_velocity.y <= 0.0:
+		_fail("User input did not release the manual goal kick.")
 		return
 
 	# Home goalkeeper distribution is manual: no delayed AI release, then a
