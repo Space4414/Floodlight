@@ -301,8 +301,7 @@ func _play_xbot_clip(clip_name: String, restart: bool = false, start: float = 0.
 	_clip_time = start
 	_clip_speed = 1.0
 	if not lite_mode:
-		xbot_animation_player.stop(true)
-		xbot_animation_player.play(resolved, 0.16)
+		xbot_animation_player.play(resolved, 0.22)
 		if start > 0.0:
 			xbot_animation_player.seek(start, false)
 	return true
@@ -442,6 +441,52 @@ func _smart_solve_leg_ik(upper_name: String, lower_name: String, foot_name: Stri
 			body_skeleton.force_update_all_bone_transforms()
 
 
+# Lock each foot to the pitch during its stance phase. The anchors are
+# captured in world space, then the two-joint solver keeps the foot still while
+# the body passes over it. A short reach limit prevents extreme leg stretching.
+func _smart_apply_gait_foot_lock(weight: float) -> void:
+	var gait_clip := xbot_current_clip.to_lower()
+	var is_locomotion := gait_clip.contains("jog_") or gait_clip.contains("sidestep")
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if not is_locomotion or speed < 0.45 or animation_action != "idle":
+		_smart_left_foot_planted = false
+		_smart_right_foot_planted = false
+		_smart_previous_speed = speed
+		return
+	var clip_length := _xbot_clip_length(xbot_current_clip)
+	if clip_length <= 0.001:
+		return
+	var phase := fposmod(_clip_time / clip_length, 1.0)
+	var left_stance := phase < 0.58
+	var right_stance := phase >= 0.50
+	var root_position := global_position
+	var left_index := body_skeleton.find_bone("mixamorig_LeftFoot")
+	var right_index := body_skeleton.find_bone("mixamorig_RightFoot")
+	if left_index < 0 or right_index < 0:
+		return
+	var left_world := body_skeleton.to_global(body_skeleton.get_bone_global_pose(left_index).origin)
+	var right_world := body_skeleton.to_global(body_skeleton.get_bone_global_pose(right_index).origin)
+	if left_stance:
+		if not _smart_left_foot_planted or _smart_left_foot_anchor.distance_to(root_position) > 0.92:
+			_smart_left_foot_anchor = left_world
+			_smart_left_foot_anchor.y = root_position.y + 0.055
+			_smart_left_foot_planted = true
+		var left_strength := clampf(weight * (0.78 + speed * 0.025), 0.0, 0.92)
+		_smart_solve_leg_ik("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", "mixamorig_LeftFoot", _smart_left_foot_anchor, left_strength)
+	else:
+		_smart_left_foot_planted = false
+	if right_stance:
+		if not _smart_right_foot_planted or _smart_right_foot_anchor.distance_to(root_position) > 0.92:
+			_smart_right_foot_anchor = right_world
+			_smart_right_foot_anchor.y = root_position.y + 0.055
+			_smart_right_foot_planted = true
+		var right_strength := clampf(weight * (0.78 + speed * 0.025), 0.0, 0.92)
+		_smart_solve_leg_ik("mixamorig_RightUpLeg", "mixamorig_RightLeg", "mixamorig_RightFoot", _smart_right_foot_anchor, right_strength)
+	else:
+		_smart_right_foot_planted = false
+	_smart_previous_speed = speed
+
+
 func _apply_smart_motion(delta: float) -> void:
 	if not smart_motion_enabled or body_skeleton == null or lite_mode or is_ragdolled:
 		return
@@ -537,9 +582,17 @@ func _apply_smart_motion(delta: float) -> void:
 	# the ball enters the danger area, before a save action is triggered.
 	if is_goalkeeper and target_distance < 7.0 and animation_action not in ["dive", "fall", "recover"]:
 		var keeper_ready := (1.0 - clampf(target_distance / 7.0, 0.0, 1.0)) * weight
-		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.055 * keeper_ready))
-		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, -0.10 * keeper_ready))
-		_smart_add_bone_rotation("mixamorig_RightUpLeg", Quaternion(Vector3.RIGHT, -0.10 * keeper_ready))
+		var lateral_anticipation := clampf(target_local.x * 0.34, -0.30, 0.30) * keeper_ready
+		var vertical_anticipation := clampf(target_local.y * 0.18, -0.10, 0.18) * keeper_ready
+		_smart_add_bone_rotation("mixamorig_Hips", Quaternion(Vector3.RIGHT, -0.075 * keeper_ready) * Quaternion(Vector3.UP, -lateral_anticipation * 0.18))
+		_smart_add_bone_rotation("mixamorig_Spine", Quaternion(Vector3.BACK, lateral_anticipation * 0.22) * Quaternion(Vector3.RIGHT, -vertical_anticipation * 0.20))
+		_smart_add_bone_rotation("mixamorig_LeftUpLeg", Quaternion(Vector3.RIGHT, -0.13 * keeper_ready) * Quaternion(Vector3.BACK, -0.07 * keeper_ready))
+		_smart_add_bone_rotation("mixamorig_RightUpLeg", Quaternion(Vector3.RIGHT, -0.13 * keeper_ready) * Quaternion(Vector3.BACK, 0.07 * keeper_ready))
+		_smart_add_bone_rotation("mixamorig_LeftArm", Quaternion(Vector3.RIGHT, -vertical_anticipation) * Quaternion(Vector3.BACK, -lateral_anticipation))
+		_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.RIGHT, -vertical_anticipation) * Quaternion(Vector3.BACK, lateral_anticipation))
+
+	# Keep the support foot planted through each locomotion stance phase.
+	_smart_apply_gait_foot_lock(weight)
 
 	# Action-specific balance makes the same authored clips react to the
 	# actual contest instead of playing as fixed canned gestures.
