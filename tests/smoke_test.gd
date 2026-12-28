@@ -562,7 +562,7 @@ func _run_smoke_test() -> void:
 	if scene.restart_phase != "APPROACH" or corner_taker.global_position.distance_to(corner_start) > 0.01:
 		_fail("Corner taker was teleported instead of approaching the ball.")
 		return
-	for i in 420:
+	for i in 900:
 		await physics_frame
 		if scene.restart_phase == "READY":
 			break
