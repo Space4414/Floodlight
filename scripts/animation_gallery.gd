@@ -686,7 +686,7 @@ func _export_selected_zip(path: String) -> void:
 		_count_label.text = "Could not create ZIP (error %d)." % open_error
 		return
 	var export_error := OK
-	var manifest := "Project Floodlight animation export\\nSelected clips: %d\\n\\n" % _export_selection.size()
+	var manifest := "Project Floodlight animation export\nSelected clips: %d\n\n" % _export_selection.size()
 	for clip_name in _export_selection:
 		var animation := _player.get_animation(clip_name)
 		if animation == null:
@@ -703,14 +703,14 @@ func _export_selected_zip(path: String) -> void:
 			export_error = save_error
 			break
 		var bytes := FileAccess.get_file_as_bytes(temp_path)
-			zip.start_file("animations/%s.tres" % safe_name)
-			zip.write_file(bytes)
-			manifest += "%s\\n" % clip_name
+		zip.start_file("animations/%s.tres" % safe_name)
+		zip.write_file(bytes)
+		manifest += "%s\n" % clip_name
 	if export_error == OK:
 		zip.start_file("floodlight_xbot.glb")
 		zip.write_file(FileAccess.get_file_as_bytes(XBOT_PATH))
 		zip.start_file("README.txt")
-		zip.write_file(("The selected Animation resources are exported as Godot .tres files.\\nThe original Floodlight XBot GLB is included as the source rig and animation reference.\\n\\n" + manifest).to_utf8_buffer())
+		zip.write_file(("The selected Animation resources are exported as Godot .tres files.\nThe original Floodlight XBot GLB is included as the source rig and animation reference.\n\n" + manifest).to_utf8_buffer())
 	zip.close()
 	if export_error != OK:
 		_count_label.text = "Export failed (error %d)." % export_error
