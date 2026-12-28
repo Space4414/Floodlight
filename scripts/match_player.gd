@@ -129,6 +129,9 @@ func set_lite(enabled: bool) -> void:
 	lite_models = enabled
 	if model == null or lite_mode == enabled:
 		return
+	# Restore X Bot bone overrides before replacing its 65-bone skeleton with
+	# the compact 13-bone model (or switching back in the opposite direction).
+	_clear_smart_motion_overlay()
 	remove_child(model)
 	model.queue_free()
 	xbot_animation_player = null
@@ -385,7 +388,9 @@ func _clear_smart_motion_overlay() -> void:
 		_smart_overlay_bases.clear()
 		return
 	for bone_index in _smart_overlay_bases:
-		body_skeleton.set_bone_pose_rotation(int(bone_index), _smart_overlay_bases[bone_index])
+		var index := int(bone_index)
+		if index >= 0 and index < body_skeleton.get_bone_count():
+			body_skeleton.set_bone_pose_rotation(index, _smart_overlay_bases[bone_index])
 	_smart_overlay_bases.clear()
 	smart_motion_active = false
 
