@@ -41,6 +41,9 @@ func _run_smoke_test() -> void:
 	if match_scene.restart_phase != "READY" or match_scene.restart_taker == null:
 		_fail("A direct free kick did not enter its ready-to-take phase.")
 		return
+	if not match_scene.restart_taker.is_physics_processing():
+		_fail("A free-kick taker had physics disabled before the kick.")
+		return
 	var free_wall_center: Vector3 = match_scene.restart_spot + match_scene.aim * 9.2
 	var wall_distance := INF
 	for wall_index in range(1, 6):

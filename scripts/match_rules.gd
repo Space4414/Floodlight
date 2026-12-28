@@ -1789,7 +1789,7 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var team := home_players if for_home else away_players
 	var opponents := away_players if for_home else home_players
 	restart_taker = team[0] if kind == "GOAL KICK" else _closest_outfield_player(team)
-	if restart_phase != "" and restart_taker != null:
+	if restart_phase == "APPROACH" and restart_taker != null:
 		restart_taker.set_physics_process(false)
 		# Temporarily put the other players on a separate collision layer.
 		# They still collide with one another and the pitch, but cannot trap
@@ -2052,6 +2052,7 @@ func _reset_positions() -> void:
 	last_touch_home = true
 	super()
 	for player: MatchPlayer in _all_players:
+		player.set_physics_process(true)
 		player.reset_state()
 	smart_switch_pending = false
 	_face_forward()
