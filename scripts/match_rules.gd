@@ -75,12 +75,6 @@ func _ready() -> void:
 	# The ball never collides with bodies; control is decided in _update_possession.
 	ball.collision_layer = 0
 	ball.collision_mask = 3
-	# CharacterBody3D-vs-CharacterBody3D solver contacts scale poorly with 22
-	# active players. Soft, symmetric separation is already calculated by the
-	# match AI, so players only collide with the pitch. Ball physics stays separate.
-	for player: MatchPlayer in home_players + away_players:
-		player.collision_layer = 4
-		player.collision_mask = 1
 	stadium_instance = Stadium.new()
 	stadium_instance.name = "Stadium"
 	add_child(stadium_instance)
@@ -201,7 +195,7 @@ func _return_to_title() -> void:
 
 
 func _apply_lite(enabled: bool) -> void:
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.set_lite(enabled)
 	camera_settings.set_value("graphics", "lite_players", enabled)
 	camera_settings.save("user://floodlight_settings.cfg")
@@ -294,7 +288,7 @@ func _capture_goal_replay_frame(force: bool = false) -> void:
 	var transforms: Array[Transform3D] = []
 	var clips: Array[String] = []
 	var clip_times: Array[float] = []
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		transforms.append(player.global_transform)
 		clips.append(player.xbot_current_clip)
 		clip_times.append(player._clip_time)
@@ -324,7 +318,7 @@ func _begin_goal_replay() -> bool:
 	ball.freeze = true
 	ball.linear_velocity = Vector3.ZERO
 	ball.angular_velocity = Vector3.ZERO
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.set_physics_process(false)
 	if hud_label != null:
 		hud_label.text = "GOAL!  •  REPLAY"
@@ -349,7 +343,7 @@ func _update_goal_replay(delta: float) -> void:
 	var from_clips: Array = from_frame["clips"]
 	var from_times: Array = from_frame["clip_times"]
 	for i in mini(home_players.size() + away_players.size(), from_players.size()):
-		var player: MatchPlayer = (home_players + away_players)[i]
+		var player: MatchPlayer = (_all_players)[i]
 		var from_player_transform: Transform3D = from_players[i]
 		var to_player_transform: Transform3D = to_players[i]
 		player.global_transform = from_player_transform.interpolate_with(to_player_transform, blend)
@@ -372,7 +366,7 @@ func _finish_goal_replay() -> void:
 	_goal_replay_capture_accumulator = 0.0
 	if camera != null:
 		camera.fov = _goal_replay_saved_fov
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.set_physics_process(true)
 	if touch_controls != null:
 		touch_controls.visible = _goal_replay_controls_were_visible
@@ -403,7 +397,7 @@ func _prepare_center_kickoff(for_home: bool) -> void:
 	possession_known = false
 	spin = Vector3.ZERO
 	lofted = false
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.reset_state()
 		player.velocity = Vector3.ZERO
 		player.move_direction = Vector3.ZERO
@@ -469,7 +463,7 @@ func _update_possession(delta: float) -> void:
 			smart_switch_pending = false
 		var best: MatchPlayer
 		var best_distance_squared := INF
-		for player: MatchPlayer in home_players + away_players:
+		for player: MatchPlayer in _all_players:
 			var reach := (2.15 if player.animation_action == "dive" else 1.2) if player.is_goalkeeper else (1.35 if player == receiver_player else 1.0)
 			var height := 2.3 if player.is_goalkeeper else 1.4
 			if lofted and ball.linear_velocity.y < 0.0 and _flat(player.global_position - landing).length_squared() < 4.0:
@@ -493,7 +487,7 @@ func _update_possession(delta: float) -> void:
 	else:
 		owned_time += delta
 		if steal_protect <= 0.0 and not ball_owner.is_goalkeeper:
-			for player: MatchPlayer in home_players + away_players:
+			for player: MatchPlayer in _all_players:
 				if player.is_home_team == ball_owner.is_home_team or lockout.has(player) or player.is_ragdolled:
 					continue
 				var ball_gap_squared := _flat(player.global_position - ball.global_position).length_squared()
@@ -1393,7 +1387,7 @@ func _update_goal_detection() -> void:
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	restart_kind = kind
 	spin = Vector3.ZERO
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.reset_state()
 	receiver_player = null
 	ball_owner = null
@@ -1411,7 +1405,7 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var opponents := away_players if for_home else home_players
 	restart_taker = team[0] if kind == "GOAL KICK" else _closest_outfield_player(team)
 	var infield := Vector3(-spot.x, 0.0, -spot.z).normalized()
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.velocity = Vector3.ZERO
 		player.move_direction = Vector3.ZERO
 		player.sprinting = false
@@ -1502,7 +1496,7 @@ func _reset_positions() -> void:
 	ball.freeze = false
 	last_touch_home = true
 	super()
-	for player: MatchPlayer in home_players + away_players:
+	for player: MatchPlayer in _all_players:
 		player.reset_state()
 	smart_switch_pending = false
 	_face_forward()
