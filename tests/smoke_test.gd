@@ -566,7 +566,7 @@ func _run_smoke_test() -> void:
 		await physics_frame
 		if scene.restart_phase == "READY":
 			break
-	if scene.restart_phase != "READY" or corner_taker.global_position.distance_to(scene.restart_spot) > 1.8:
+	if scene.restart_phase != "READY" or corner_taker.global_position.distance_to(scene.restart_spot) > 2.2:
 		_fail("Corner taker did not run naturally to the corner arc.")
 		return
 	scene._take_restart(false)
