@@ -1,9 +1,7 @@
 extends CanvasLayer
 ## Main menu, kickoff overlay, pause menu and device graphics options.
-signal started(level: int, half_minutes: int)
+signal started(level: int)
 signal kickoff_requested
-signal second_half_requested
-signal return_title_requested
 signal resumed
 signal settings_changed(graphics: String, stadium_enabled: bool, fps_optimization: bool, adaptive_controls: bool)
 signal quit_to_title
@@ -16,7 +14,6 @@ var lite_players := false
 
 var _page := "title"
 var _level := 1
-var _half_minutes := 5
 var _graphics := "LOW"
 var _stadium_enabled := true
 var _fps_optimization := true
@@ -25,12 +22,10 @@ var _tactic := "BALANCED"
 var _column: VBoxContainer
 var _title: Label
 var _hint: Label
-var _anton: FontFile
 
 
 func _ready() -> void:
 	layer = 10
-	_anton = load("res://assets/fonts/Anton-Regular.ttf") as FontFile
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var shade := ColorRect.new()
 	shade.color = Color(0.025, 0.045, 0.065, 0.90)
@@ -48,7 +43,7 @@ func _ready() -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(centre)
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(620, 0)
+	card.custom_minimum_size = Vector2(520, 0)
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.035, 0.045, 0.075, 0.96)
 	card_style.set_corner_radius_all(22)
@@ -61,15 +56,13 @@ func _ready() -> void:
 	card.add_theme_stylebox_override("panel", card_style)
 	centre.add_child(card)
 	_column = VBoxContainer.new()
-	_column.custom_minimum_size = Vector2(540, 0)
+	_column.custom_minimum_size = Vector2(440, 0)
 	_column.add_theme_constant_override("separation", 14)
 	card.add_child(_column)
 	_title = Label.new()
 	_title.text = "FLOODLIGHT"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 66)
-	if _anton != null:
-		_title.add_theme_font_override("font", _anton)
+	_title.add_theme_font_size_override("font_size", 58)
 	_title.add_theme_color_override("font_color", Color(0.95, 0.93, 1.0))
 	_column.add_child(_title)
 	_hint = Label.new()
@@ -88,10 +81,8 @@ func _clear_page() -> void:
 func _button(caption: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(520, 58)
-	button.add_theme_font_size_override("font_size", 20)
-	if _anton != null:
-		button.add_theme_font_override("font", _anton)
+	button.custom_minimum_size = Vector2(420, 62)
+	button.add_theme_font_size_override("font_size", 21)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0.12, 0.13, 0.20, 1.0)
 	normal.set_corner_radius_all(12)
@@ -141,41 +132,18 @@ func _show_title() -> void:
 	visible = true
 	_clear_page()
 	_title.text = "FLOODLIGHT"
-	_hint.text = "MATCHDAY  /  FLOODLIGHT STADIUM\nCHOOSE YOUR MATCH AND SET THE LENGTH OF EACH HALF"
-	_button("KICK OFF  •  NORMAL", _choose_level.bind(1))
+	_hint.text = "THE PITCH IS YOURS  •  PICK YOUR MATCH"
+	_button("QUICK MATCH  •  NORMAL", _choose_level.bind(1))
 	_button("EASY MATCH", _choose_level.bind(0))
 	_button("HARD MATCH", _choose_level.bind(2))
-	var duration_label := Label.new()
-	duration_label.text = "MINUTES PER HALF:  %d" % _half_minutes
-	duration_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	duration_label.add_theme_color_override("font_color", Color(0.35, 0.95, 0.70))
-	_column.add_child(duration_label)
-	var duration_buttons := GridContainer.new()
-	duration_buttons.columns = 5
-	duration_buttons.add_theme_constant_override("h_separation", 8)
-	duration_buttons.add_theme_constant_override("v_separation", 6)
-	_column.add_child(duration_buttons)
-	for minutes in range(1, 11):
-		var duration_button := Button.new()
-		duration_button.text = str(minutes)
-		duration_button.custom_minimum_size = Vector2(92, 38)
-		duration_button.toggle_mode = true
-		duration_button.button_pressed = minutes == _half_minutes
-		duration_button.pressed.connect(_set_half_minutes.bind(minutes))
-		duration_buttons.add_child(duration_button)
 	_button("OPTIONS", _show_options)
 	_button("ANIMATION GALLERY", animation_gallery_requested.emit)
-
-
-func _set_half_minutes(minutes: int) -> void:
-	_half_minutes = clampi(minutes, 1, 10)
-	_show_title()
 
 
 func _choose_level(level: int) -> void:
 	_level = level
 	visible = false
-	started.emit(level, _half_minutes)
+	started.emit(level)
 
 
 func show_kickoff() -> void:
@@ -190,25 +158,6 @@ func show_kickoff() -> void:
 func _kickoff() -> void:
 	visible = false
 	kickoff_requested.emit()
-
-
-func show_half_time() -> void:
-	_page = "halftime"
-	visible = true
-	_clear_page()
-	_title.text = "HALF-TIME"
-	_hint.text = "THE FIRST HALF IS OVER\nTHE SECOND HALF IS READY."
-	_button("START SECOND HALF", second_half_requested.emit)
-	_button("QUIT TO TITLE", _quit)
-
-
-func show_full_time(home_score: int, away_score: int) -> void:
-	_page = "fulltime"
-	visible = true
-	_clear_page()
-	_title.text = "FULL-TIME"
-	_hint.text = "RED UNITED     %d  -  %d     BLUE CITY\nTHANK YOU FOR PLAYING FLOODLIGHT." % [home_score, away_score]
-	_button("BACK TO TITLE", return_title_requested.emit)
 
 
 func show_pause() -> void:

@@ -64,6 +64,10 @@ var match_started := false
 var scoreboard_layer: CanvasLayer
 var scoreboard_label: Label
 var match_elapsed_seconds := 0.0
+var half_duration_seconds := 300.0
+var match_half := 1
+var _half_time_pending := false
+var _full_time_reached := false
 var _ai_update_accumulator := 0.0
 const AI_UPDATE_INTERVAL := 1.0 / 30.0
 var _camera_focus := Vector3.ZERO
