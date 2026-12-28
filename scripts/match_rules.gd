@@ -401,7 +401,7 @@ func _physics_process(delta: float) -> void:
 			var ai_delta := _ai_update_accumulator
 			_ai_update_accumulator = fposmod(_ai_update_accumulator, AI_UPDATE_INTERVAL)
 			_update_team_ai(ai_delta)
-		_update_setpiece_followup_ai(ai_delta)
+		_update_setpiece_followup_ai(delta)
 		_update_receiving(delta)
 		_carry_ball(delta)
 		_apply_spin(delta)
