@@ -1871,7 +1871,6 @@ func _update_set_piece_movement(delta: float) -> void:
 	var team: Array[MatchPlayer] = home_players if restart_home else away_players
 	var opponents: Array[MatchPlayer] = away_players if restart_home else home_players
 	var attack_sign := 1.0 if restart_home else -1.0
-	var side := signf(restart_spot.z)
 	var touch_infield := Vector3(-signf(restart_spot.x), 0.0, 0.0)
 	if restart_kind == "CORNER":
 		for i in range(1, team.size()):
@@ -1935,7 +1934,8 @@ func _update_set_piece_movement(delta: float) -> void:
 		restart_taker.move_direction = path_direction
 		restart_taker.move_speed = 4.8
 		restart_taker.sprinting = gap.length() > 7.0
-		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-touch_infield.x, -touch_infield.z) if restart_kind == "KICK-IN" else atan2(-attack_sign * 0.0 - touch_infield.x, -attack_sign), delta * 2.8)
+		var taker_facing := touch_infield if restart_kind == "KICK-IN" else ((touch_infield + Vector3(0.0, 0.0, attack_sign)).normalized() if restart_kind == "CORNER" else Vector3(0.0, 0.0, attack_sign))
+		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-taker_facing.x, -taker_facing.z), delta * 2.8)
 		restart_taker._animate_xbot(delta, restart_taker.sprinting)
 		return
 	if restart_phase == "APPROACH":
@@ -1944,7 +1944,8 @@ func _update_set_piece_movement(delta: float) -> void:
 		restart_taker.sprinting = false
 		restart_taker.velocity.x = 0.0
 		restart_taker.velocity.z = 0.0
-		restart_taker.rotation.y = atan2(-touch_infield.x, -touch_infield.z) if restart_kind == "KICK-IN" else (PI if restart_home else 0.0)
+		var ready_facing := touch_infield if restart_kind == "KICK-IN" else ((touch_infield + Vector3(0.0, 0.0, attack_sign)).normalized() if restart_kind == "CORNER" else Vector3(0.0, 0.0, attack_sign))
+		restart_taker.rotation.y = atan2(-ready_facing.x, -ready_facing.z)
 		for player: MatchPlayer in _all_players:
 			player.collision_layer = 1
 			player.collision_mask = 5
