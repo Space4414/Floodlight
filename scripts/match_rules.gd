@@ -1184,7 +1184,12 @@ func _keep_goal(keeper: MatchPlayer) -> void:
 			else:
 				_go(keeper, Vector3(cross_x, 0, keeper.global_position.z), 6.0, 2.0)
 			return
-	var closest := _nearest(_team(keeper.is_home_team), ball.global_position)
+	var projected := _predict_ball_landing(1.4)
+	var aerial_threat := ball_owner == null and ball.global_position.y > 1.4 and from_goal.length() < 25.0
+	if aerial_threat and projected.distance_to(goal) < 12.0 and projected.distance_to(keeper.global_position) < 15.0 and ball.linear_velocity.y < 1.0:
+		_go(keeper, Vector3(clampf(projected.x, -3.0, 3.0), 0.0, projected.z), 6.4, 3.0)
+		return
+	var closest := _nearest(_team(keeper.is_home_team), projected if aerial_threat else ball.global_position)
 	var danger := from_goal.length() < 16.0 and absf(ball.global_position.x) < 18.0
 	if danger and closest == keeper and (ball_owner == null or ball_owner.is_home_team != keeper.is_home_team):
 		_go(keeper, ball.global_position, 6.2, 3.0)
@@ -2101,6 +2106,20 @@ func _goal_kick_press_target(index: int, spot: Vector3, for_home: bool) -> Vecto
 
 # The first delivery is only phase one. Keep the team reacting to the ball,
 # contesting clearances and preparing the next action for a short live window.
+func _predict_ball_landing(max_seconds: float = 2.4) -> Vector3:
+	var position := ball.global_position
+	var velocity := ball.linear_velocity
+	var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var discriminant := velocity.y * velocity.y + 2.0 * gravity * maxf(position.y - 0.12, 0.0)
+	var flight_time := (velocity.y + sqrt(discriminant)) / gravity if gravity > 0.0 else 0.0
+	flight_time = clampf(flight_time, 0.0, max_seconds)
+	var predicted := position + velocity * flight_time + Vector3(0.0, -0.5 * gravity * flight_time * flight_time, 0.0)
+	predicted.x = clampf(predicted.x, -FIELD_HALF_WIDTH + 1.0, FIELD_HALF_WIDTH - 1.0)
+	predicted.z = clampf(predicted.z, -FIELD_HALF_LENGTH + 1.0, FIELD_HALF_LENGTH - 1.0)
+	predicted.y = 0.0
+	return predicted
+
+
 func _update_setpiece_followup_ai(_delta: float) -> void:
 	if setpiece_followup_kind == "" or setpiece_followup_timer <= 0.0:
 		return
@@ -2109,6 +2128,8 @@ func _update_setpiece_followup_ai(_delta: float) -> void:
 	var attack_sign := 1.0 if setpiece_followup_home else -1.0
 	var ball_pos := ball.global_position
 	var ball_airborne := ball_pos.y > 0.85 and ball.linear_velocity.y > -1.5
+	if ball_airborne:
+		ball_pos = _predict_ball_landing(2.0)
 	var in_attacking_third := ball_pos.z * attack_sign > FIELD_HALF_LENGTH - 30.0
 	var owner_is_attack := ball_owner != null and ball_owner.is_home_team == setpiece_followup_home
 	var owner_is_defend := ball_owner != null and ball_owner.is_home_team != setpiece_followup_home
