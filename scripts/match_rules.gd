@@ -144,6 +144,8 @@ func _ready() -> void:
 	menu = Menu.new()
 	menu.name = "Menu"
 	menu.started.connect(_on_match_start)
+	menu.second_half_requested.connect(_begin_second_half)
+	menu.return_title_requested.connect(_return_to_title)
 	menu.kickoff_requested.connect(_begin_kickoff)
 	menu.resumed.connect(_resume_match)
 	menu.settings_changed.connect(_apply_game_settings)
@@ -183,11 +185,16 @@ func _close_animation_gallery() -> void:
 		menu.show_title()
 
 
-func _on_match_start(level: int) -> void:
+func _on_match_start(level: int, half_minutes: int) -> void:
 	difficulty = level
+	half_duration_seconds = float(clampi(half_minutes, 1, 10) * 60)
+	match_half = 1
+	_half_time_pending = false
+	_full_time_reached = false
 	scoreboard_layer.visible = true
 	match_elapsed_seconds = 0.0
 	match_score = Vector2i.ZERO
+	match_half = 1
 	_scoreboard_last_text = ""
 	_reset_match_stats()
 	_prepare_kickoff()
@@ -214,6 +221,20 @@ func _prepare_kickoff() -> void:
 	match_started = false
 	if hud_label:
 		hud_label.text = "FLOODLIGHT  •  KICK-OFF\nPass or shoot to start play."
+	_update_scoreboard(0.0)
+
+
+func _begin_second_half() -> void:
+	if not _half_time_pending or _full_time_reached:
+		return
+	_half_time_pending = false
+	match_half = 2
+	_prepare_center_kickoff(false)
+	match_started = true
+	touch_controls.visible = true
+	get_tree().paused = false
+	if hud_label:
+		hud_label.text = "FLOODLIGHT  •  SECOND HALF"
 	_update_scoreboard(0.0)
 
 
@@ -389,8 +410,21 @@ func _physics_process(delta: float) -> void:
 		if referee_marker != null:
 			referee_marker.visible = referee_whistle_timer > 0.0
 	_update_referee(delta)
-	if match_started and restart_kind == "":
+	if match_started and restart_kind == "" and not _half_time_pending and not _full_time_reached:
 		match_elapsed_seconds += delta
+		if match_elapsed_seconds >= half_duration_seconds * float(match_half):
+			match_elapsed_seconds = half_duration_seconds * float(match_half)
+			if match_half == 1:
+				_half_time_pending = true
+				get_tree().paused = true
+				touch_controls.visible = false
+				menu.show_half_time()
+			else:
+				_full_time_reached = true
+				match_started = false
+				get_tree().paused = true
+				touch_controls.visible = false
+				menu.show_full_time(match_score.x, match_score.y)
 		if ball_owner != null:
 			var possession_key := "home_possession" if ball_owner.is_home_team else "away_possession"
 			match_stats[possession_key] = float(match_stats[possession_key]) + delta
@@ -1547,10 +1581,11 @@ func _create_scoreboard() -> void:
 func _update_scoreboard(_delta: float) -> void:
 	if scoreboard_label == null:
 		return
-	var total_seconds := int(floor(match_elapsed_seconds))
+	var half_elapsed := match_elapsed_seconds - (half_duration_seconds if match_half == 2 else 0.0)
+	var total_seconds := int(floor(maxf(0.0, half_elapsed)))
 	var minutes := int(total_seconds / 60)
 	var seconds := total_seconds % 60
-	var display := "RED   %d  -  %d   BLUE     %02d:%02d" % [match_score.x, match_score.y, minutes, seconds]
+	var display := "RED   %d  -  %d   BLUE     H%d  %02d:%02d" % [match_score.x, match_score.y, match_half, minutes, seconds]
 	if display != _scoreboard_last_text:
 		scoreboard_label.text = display
 		_scoreboard_last_text = display
