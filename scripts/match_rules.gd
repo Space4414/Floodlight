@@ -14,6 +14,9 @@ var restart_timer := 0.0
 var restart_phase := ""
 var restart_spot := Vector3.ZERO
 var restart_ball_held := false
+var setpiece_followup_kind := ""
+var setpiece_followup_home := true
+var setpiece_followup_timer := 0.0
 var last_touch_home := true
 var referee: Node3D
 var referee_marker: Label3D
@@ -371,6 +374,10 @@ func _physics_process(delta: float) -> void:
 		_update_goal_replay(delta)
 		_update_scoreboard(0.0)
 		return
+	if setpiece_followup_timer > 0.0:
+		setpiece_followup_timer = maxf(0.0, setpiece_followup_timer - delta)
+		if setpiece_followup_timer <= 0.0:
+			setpiece_followup_kind = ""
 	if foul_cooldown > 0.0:
 		foul_cooldown = maxf(0.0, foul_cooldown - delta)
 	if referee_whistle_timer > 0.0:
@@ -394,6 +401,7 @@ func _physics_process(delta: float) -> void:
 			var ai_delta := _ai_update_accumulator
 			_ai_update_accumulator = fposmod(_ai_update_accumulator, AI_UPDATE_INTERVAL)
 			_update_team_ai(ai_delta)
+		_update_setpiece_followup_ai(ai_delta)
 		_update_receiving(delta)
 		_carry_ball(delta)
 		_apply_spin(delta)
@@ -2052,8 +2060,102 @@ func _goal_kick_press_target(index: int, spot: Vector3, for_home: bool) -> Vecto
 		_: return Vector3(18.0, 0.0, spot.z + attack_sign * 52.0)
 
 
+# The first delivery is only phase one. Keep the team reacting to the ball,
+# contesting clearances and preparing the next action for a short live window.
+func _update_setpiece_followup_ai(_delta: float) -> void:
+	if setpiece_followup_kind == "" or setpiece_followup_timer <= 0.0:
+		return
+	var attack_team: Array[MatchPlayer] = home_players if setpiece_followup_home else away_players
+	var defend_team: Array[MatchPlayer] = away_players if setpiece_followup_home else home_players
+	var attack_sign := 1.0 if setpiece_followup_home else -1.0
+	var ball_pos := ball.global_position
+	var ball_airborne := ball_pos.y > 0.85 and ball.linear_velocity.y > -1.5
+	var in_attacking_third := ball_pos.z * attack_sign > FIELD_HALF_LENGTH - 30.0
+	var owner_is_attack := ball_owner != null and ball_owner.is_home_team == setpiece_followup_home
+	var owner_is_defend := ball_owner != null and ball_owner.is_home_team != setpiece_followup_home
+	for i in range(1, attack_team.size()):
+		var runner: MatchPlayer = attack_team[i]
+		if runner.is_goalkeeper or runner == ball_owner or runner == selected_player or runner == receiver_player:
+			continue
+		var target := runner.global_position
+		if owner_is_defend:
+			# On a turnover, nearest attackers counter-press briefly; others recover goal-side.
+			if i <= 3:
+				target = ball_pos + Vector3(signf(runner.global_position.x - ball_pos.x) * 2.0, 0.0, 0.0)
+			else:
+				target = Vector3(runner.formation_position.x, 0.0, -attack_sign * (FIELD_HALF_LENGTH - 17.0))
+		elif owner_is_attack:
+			# Recycle possession: offer a short outlet and stretch the far side.
+			if i == 1:
+				target = ball_pos + Vector3(-signf(ball_pos.x) * 7.0, 0.0, -attack_sign * 3.0)
+			elif i == 2:
+				target = Vector3(-runner.formation_position.x * 1.15, 0.0, ball_pos.z - attack_sign * 8.0)
+			else:
+				continue
+		elif ball_airborne and in_attacking_third:
+			# Attack the landing area in staggered waves rather than chasing the ball.
+			var lane := -1.0 if i % 2 == 0 else 1.0
+			if i <= 4:
+				target = ball_pos + Vector3(lane * (1.8 + float(i % 3) * 1.1), 0.0, -attack_sign * 1.4)
+			elif i <= 7:
+				target = Vector3(ball_pos.x + lane * 5.0, 0.0, ball_pos.z - attack_sign * 7.0)
+			else:
+				target = Vector3(runner.formation_position.x, 0.0, ball_pos.z - attack_sign * 16.0)
+		elif ball_pos.y < 0.65 and in_attacking_third:
+			# Second-ball structure: two players close to the drop, one protects the recycle.
+			if i <= 2:
+				target = ball_pos + Vector3((float(i) - 1.5) * 3.2, 0.0, -attack_sign * 1.8)
+			elif i == 3:
+				target = Vector3(0.0, 0.0, ball_pos.z - attack_sign * 9.0)
+			else:
+				continue
+		else:
+			continue
+		_go(runner, target, 5.6, 2.0)
+	for i in range(1, defend_team.size()):
+		var defender: MatchPlayer = defend_team[i]
+		if defender.is_goalkeeper or defender == ball_owner or defender == selected_player or defender == receiver_player:
+			continue
+		var target := defender.global_position
+		if owner_is_attack:
+			# Track goal-side and collapse on the likely second-ball zone.
+			var threat: MatchPlayer
+			var best_gap := INF
+			for attacker: MatchPlayer in attack_team:
+				if attacker.is_goalkeeper:
+					continue
+				var gap := _flat(attacker.global_position - ball_pos).length()
+				if gap < best_gap:
+					best_gap = gap
+					threat = attacker
+			if threat != null and i <= 7:
+				target = threat.global_position + _flat(Vector3(0.0, 0.0, -attack_sign * FIELD_HALF_LENGTH) - threat.global_position).normalized() * 1.6
+			elif i <= 9:
+				target = Vector3((float(i) - 5.0) * 2.5, 0.0, ball_pos.z - attack_sign * 10.0)
+			else:
+				continue
+		elif owner_is_defend:
+			# Defending side has won it: nearest players counter-press while back line recovers.
+			if i <= 2:
+				target = ball_pos + Vector3(signf(defender.global_position.x - ball_pos.x) * 2.5, 0.0, 0.0)
+			else:
+				continue
+		elif ball_airborne and in_attacking_third:
+			# Attack the dropping ball, but keep goal-side body position.
+			target = ball_pos + Vector3(signf(defender.global_position.x - ball_pos.x) * 1.4, 0.0, attack_sign * 1.2)
+		elif ball_pos.y < 0.65 and in_attacking_third and i <= 4:
+			target = ball_pos + Vector3((float(i) - 2.5) * 2.4, 0.0, attack_sign * 2.0)
+		else:
+			continue
+		_go(defender, target, 5.8, 1.8)
+
+
 func _take_restart(shoot: bool) -> void:
 	var kind := restart_kind
+	if kind == "CORNER" or kind == "KICK-IN" or kind == "GOAL KICK":
+		setpiece_followup_kind = kind
+		setpiece_followup_home = restart_home
+		setpiece_followup_timer = 9.0 if kind == "CORNER" else (5.5 if kind == "KICK-IN" else 6.5)
 	if restart_taker != null and is_instance_valid(restart_taker):
 		for player: MatchPlayer in _all_players:
 			player.collision_layer = 1
