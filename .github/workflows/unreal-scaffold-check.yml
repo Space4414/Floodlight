@@ -1,0 +1,33 @@
+name: Unreal prototype scaffold check
+
+on:
+  push:
+    branches:
+      - prototype/unreal-engine-4.27
+  pull_request:
+    branches:
+      - prototype/unreal-engine-4.27
+  workflow_dispatch:
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate project scaffold
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f FloodlightUE.uproject
+          test -f Source/FloodlightUE/FloodlightUE.Build.cs
+          test -f Source/FloodlightUE/FloodlightUEGameMode.cpp
+          test -f Source/FloodlightUE/FloodlightPrototypePlayer.cpp
+          test -f Source/FloodlightUE/FloodlightPrototypeBall.cpp
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          project = json.loads(Path("FloodlightUE.uproject").read_text())
+          assert project["EngineAssociation"] == "4.27"
+          assert any(m["Name"] == "FloodlightUE" for m in project["Modules"])
+          print("UE4.27 project descriptor and required source files are present.")
+          PY

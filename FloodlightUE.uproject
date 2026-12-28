@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "4.27",
+  "Category": "Games",
+  "Description": "Floodlight Unreal Engine 4.27 mobile football prototype",
+  "Modules": [
+    {
+      "Name": "FloodlightUE",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
