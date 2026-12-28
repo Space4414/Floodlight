@@ -228,7 +228,7 @@ func _build_xbot(shirt: Color) -> bool:
 	body_skeleton = skeleton
 	_smart_bone_indices.clear()
 	for bone_index in skeleton.get_bone_count():
-		_smart_bone_indices[skeleton.get_bone_name(bone_index)] = bone_index
+		_smart_bone_indices[String(skeleton.get_bone_name(bone_index))] = bone_index
 	xbot_animation_player = player
 	xbot_enabled = true
 	_tint_xbot_meshes(xbot_scene, shirt)
