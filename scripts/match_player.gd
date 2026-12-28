@@ -488,6 +488,7 @@ func _choose_clip(delta: float, can_sprint: bool) -> void:
 
 
 func _update_xbot_fall(delta: float) -> void:
+	_clear_smart_motion_overlay()
 	down_time -= delta
 	velocity.x = move_toward(velocity.x, 0.0, 6.0 * delta)
 	velocity.z = move_toward(velocity.z, 0.0, 6.0 * delta)
@@ -610,6 +611,7 @@ func start_ragdoll(impulse: Vector3, duration: float = 0.95) -> void:
 
 
 func reset_state() -> void:
+	_clear_smart_motion_overlay()
 	is_ragdolled = false
 	xbot_recovering = false
 	xbot_recover_time = 0.0
