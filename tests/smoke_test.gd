@@ -100,12 +100,18 @@ func _run_smoke_test() -> void:
 	# replacing the shared Mixamo animation library.
 	controlled_player.ball = match_ball_body
 	match_ball_body.global_position = controlled_player.global_position + Vector3(3.5, 0.4, 1.0)
-	controlled_player._animate_xbot(1.0 / 60.0, false)
+	var head_bone := rig.find_bone("mixamorig_Head")
+	var head_before := rig.get_bone_pose_rotation(head_bone)
+	controlled_player._apply_smart_motion(1.0 / 60.0)
+	var head_during := rig.get_bone_pose_rotation(head_bone)
 	if not controlled_player.smart_motion_enabled or not controlled_player.smart_motion_active:
 		_fail("The context-aware procedural smart-motion layer did not activate.")
 		return
+	if head_before.angle_to(head_during) < 0.001:
+		_fail("The procedural head tracking did not react to the ball target.")
+		return
 	controlled_player._clear_smart_motion_overlay()
-	if controlled_player.smart_motion_active:
+	if controlled_player.smart_motion_active or rig.get_bone_pose_rotation(head_bone).angle_to(head_before) > 0.001:
 		_fail("The procedural pose overlay did not restore its animation base pose.")
 		return
 	match_ball_body.global_position = Vector3(0.0, 0.45, 0.0)
