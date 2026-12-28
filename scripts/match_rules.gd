@@ -44,6 +44,21 @@ var fps_optimization := false
 var adaptive_controls := true
 var match_started := false
 
+# A compact rolling buffer records transforms and authored animation times,
+# not a second physics simulation. 15 Hz is enough for smooth interpolated playback.
+const GOAL_REPLAY_SAMPLE_INTERVAL := 1.0 / 15.0
+const GOAL_REPLAY_BUFFER_SECONDS := 7.2
+const GOAL_REPLAY_SPEED := 0.72
+var _goal_replay_buffer: Array[Dictionary] = []
+var _goal_replay_capture_accumulator := 0.0
+var _goal_replay_frames: Array[Dictionary] = []
+var _goal_replay_active := false
+var _goal_replay_elapsed := 0.0
+var _goal_replay_duration := 0.0
+var _goal_replay_goal_position := Vector3.ZERO
+var _goal_replay_saved_fov := 42.0
+var _goal_replay_controls_were_visible := false
+
 
 func _ready() -> void:
 	super()
@@ -217,6 +232,9 @@ func _add_key_action(action_name: String, key: Key) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _goal_replay_active:
+		_update_goal_replay(delta)
+		return
 	_update_aim()
 	if restart_kind != "":
 		_update_restart(delta)
@@ -227,11 +245,113 @@ func _physics_process(delta: float) -> void:
 		_update_receiving(delta)
 		_carry_ball(delta)
 		_apply_spin(delta)
+		_capture_goal_replay_frame()
 		_update_goal_detection()
 	_update_camera(delta)
 	_update_charge(delta)
 	_update_guides()
 	_update_landing()
+
+
+func _capture_goal_replay_frame(force: bool = false) -> void:
+	if not match_started or _goal_replay_active or restart_kind != "" or ball == null:
+		return
+	_goal_replay_capture_accumulator += 0.0 if force else get_physics_process_delta_time()
+	if not force and _goal_replay_capture_accumulator < GOAL_REPLAY_SAMPLE_INTERVAL:
+		return
+	if not force:
+		_goal_replay_capture_accumulator = fposmod(_goal_replay_capture_accumulator, GOAL_REPLAY_SAMPLE_INTERVAL)
+	var transforms: Array[Transform3D] = []
+	var clips: Array[String] = []
+	var clip_times: Array[float] = []
+	for player: MatchPlayer in home_players + away_players:
+		transforms.append(player.global_transform)
+		clips.append(player.xbot_current_clip)
+		clip_times.append(player._clip_time)
+	_goal_replay_buffer.append({
+		"ball": ball.global_transform,
+		"players": transforms,
+		"clips": clips,
+		"clip_times": clip_times
+	})
+	var max_frames := int(ceil(GOAL_REPLAY_BUFFER_SECONDS / GOAL_REPLAY_SAMPLE_INTERVAL)) + 2
+	while _goal_replay_buffer.size() > max_frames:
+		_goal_replay_buffer.pop_front()
+
+
+func _begin_goal_replay() -> bool:
+	if _goal_replay_buffer.size() < 2:
+		return false
+	_goal_replay_frames = _goal_replay_buffer.duplicate(true)
+	_goal_replay_duration = float(_goal_replay_frames.size() - 1) * GOAL_REPLAY_SAMPLE_INTERVAL
+	_goal_replay_elapsed = 0.0
+	_goal_replay_goal_position = ball.global_position
+	_goal_replay_saved_fov = camera.fov if camera != null else 42.0
+	_goal_replay_controls_were_visible = touch_controls.visible if touch_controls != null else false
+	_goal_replay_active = true
+	if touch_controls != null:
+		touch_controls.visible = false
+	ball.freeze = true
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	for player: MatchPlayer in home_players + away_players:
+		player.set_physics_process(false)
+	if hud_label != null:
+		hud_label.text = "GOAL!  •  REPLAY"
+	return true
+
+
+func _update_goal_replay(delta: float) -> void:
+	if _goal_replay_frames.size() < 2:
+		_finish_goal_replay()
+		return
+	_goal_replay_elapsed = minf(_goal_replay_duration, _goal_replay_elapsed + delta * GOAL_REPLAY_SPEED)
+	var sample := _goal_replay_elapsed / GOAL_REPLAY_SAMPLE_INTERVAL
+	var frame_index := mini(int(sample), _goal_replay_frames.size() - 2)
+	var blend := clampf(sample - float(frame_index), 0.0, 1.0)
+	var from_frame: Dictionary = _goal_replay_frames[frame_index]
+	var to_frame: Dictionary = _goal_replay_frames[frame_index + 1]
+	ball.global_transform = (from_frame["ball"] as Transform3D).interpolate_with(to_frame["ball"], blend)
+	var from_players: Array = from_frame["players"]
+	var to_players: Array = to_frame["players"]
+	var from_clips: Array = from_frame["clips"]
+	var from_times: Array = from_frame["clip_times"]
+	for i in mini(home_players.size() + away_players.size(), from_players.size()):
+		var player: MatchPlayer = (home_players + away_players)[i]
+		player.global_transform = (from_players[i] as Transform3D).interpolate_with(to_players[i], blend)
+		player.apply_replay_animation(String(from_clips[i]), float(from_times[i]))
+	if camera != null:
+		var focus := ball.global_position
+		var goal_side := signf(_goal_replay_goal_position.z)
+		var cinematic_offset := Vector3(-25.0, camera_height * 0.78, -goal_side * 11.0)
+		camera.global_position = camera.global_position.lerp(focus + cinematic_offset, clampf(delta * 5.0, 0.0, 1.0))
+		camera.fov = lerpf(camera.fov, 37.0, clampf(delta * 3.0, 0.0, 1.0))
+		camera.look_at(focus + Vector3(0.0, 0.6, 0.0), Vector3.UP)
+	if _goal_replay_elapsed >= _goal_replay_duration:
+		_finish_goal_replay()
+
+
+func _finish_goal_replay() -> void:
+	_goal_replay_active = false
+	_goal_replay_frames.clear()
+	_goal_replay_buffer.clear()
+	_goal_replay_capture_accumulator = 0.0
+	if camera != null:
+		camera.fov = _goal_replay_saved_fov
+	for player: MatchPlayer in home_players + away_players:
+		player.set_physics_process(true)
+	if touch_controls != null:
+		touch_controls.visible = _goal_replay_controls_were_visible
+	# Re-enter the normal goal reset only after replay playback has ended.
+	_reset_after_goal()
+
+
+func _reset_after_goal() -> void:
+	if not _goal_replay_active:
+		_capture_goal_replay_frame(true)
+		if _begin_goal_replay():
+			return
+	super()
 
 
 func _screen_input() -> Vector3:
@@ -949,13 +1069,23 @@ func _create_camera() -> void:
 
 
 func _update_camera(delta: float) -> void:
-	if camera == null or ball == null:
+	if camera == null or ball == null or _goal_replay_active:
 		return
+	# Elevated sideline broadcast framing: keep the ball central while allowing
+	# enough pitch ahead of the selected player to read the next pass.
 	var focus := ball.global_position
-	focus = Vector3(clampf(focus.x * 0.65, -24.0, 24.0), 0.0, clampf(focus.z, -45.0, 45.0))
+	focus = Vector3(clampf(focus.x * 0.68, -25.0, 25.0), 0.0, clampf(focus.z * 0.94, -48.0, 48.0))
+	if selected_player != null:
+		var player_focus := selected_player.global_position
+		player_focus.y = 0.0
+		focus = focus.lerp(player_focus, 0.14)
 	var offset := Vector3(CAMERA_OFFSET.x, camera_height, CAMERA_OFFSET.z)
-	camera.global_position = camera.global_position.lerp(focus + offset, clampf(delta * 3.0, 0.0, 1.0))
-	camera.look_at(camera.global_position - offset + Vector3(7, 0, 0), Vector3.UP)
+	var smoothing := 1.0 - exp(-delta * 3.8)
+	camera.global_position = camera.global_position.lerp(focus + offset, smoothing)
+	var separation := 0.0 if selected_player == null else _flat(ball.global_position - selected_player.global_position).length()
+	var target_fov := lerpf(40.0, 47.0, clampf(separation / 20.0, 0.0, 1.0))
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-delta * 2.4))
+	camera.look_at(focus + Vector3(6.0, 0.0, 0.0), Vector3.UP)
 
 
 func _on_camera_height_changed(value: float) -> void:
