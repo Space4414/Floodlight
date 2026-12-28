@@ -82,6 +82,10 @@ var _play_button: Button
 var _loop_check: CheckBox
 var _speed_slider: HSlider
 var _count_label: Label
+var _mark_export_button: Button
+var _export_button: Button
+var _export_dialog: FileDialog
+var _export_selection: Array[String] = []
 
 
 func _ready() -> void:
@@ -170,12 +174,34 @@ func _build_interface() -> void:
 	_list = ItemList.new()
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.allow_reselect = true
+	_list.allow_multiple_selection = true
 	_list.item_selected.connect(_on_item_selected)
 	left.add_child(_list)
 
 	_count_label = Label.new()
 	_count_label.text = "Loading animation clips..."
 	left.add_child(_count_label)
+
+	var export_row := HBoxContainer.new()
+	left.add_child(export_row)
+	_mark_export_button = Button.new()
+	_mark_export_button.text = "MARK SELECTED"
+	_mark_export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mark_export_button.pressed.connect(_toggle_export_mark)
+	export_row.add_child(_mark_export_button)
+	_export_button = Button.new()
+	_export_button.text = "EXPORT ZIP (0)"
+	_export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_export_button.pressed.connect(_open_export_dialog)
+	export_row.add_child(_export_button)
+
+	_export_dialog = FileDialog.new()
+	_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_export_dialog.filters = PackedStringArray(["*.zip ; ZIP archive"])
+	_export_dialog.current_file = "floodlight_animations.zip"
+	_export_dialog.file_selected.connect(_export_selected_zip)
+	add_child(_export_dialog)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -212,7 +238,9 @@ func _build_interface() -> void:
 	viewport.name = "AnimationPreviewViewport"
 	viewport.size = Vector2i(900, 520)
 	viewport.own_world_3d = true
+	viewport.world_3d = World3D.new()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	preview.add_child(viewport)
 	_preview_viewport = viewport
 
@@ -313,7 +341,6 @@ func _build_preview() -> void:
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.25, 1.55, -4.4)
 	camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
-	camera.current = true
 	world.add_child(camera)
 
 	var packed := load(XBOT_PATH) as PackedScene
@@ -331,8 +358,12 @@ func _build_preview() -> void:
 		_clip_title.text = "AnimationPlayer is missing"
 		_detail_label.text = "The imported player model has no animation player."
 		return
+	_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	_player.active = true
 	_player.animation_finished.connect(_on_animation_finished)
+	camera.make_current()
+	_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
 func _load_animation_catalog() -> void:
@@ -454,6 +485,7 @@ func _refresh_list() -> void:
 	else:
 		_selected_name = ""
 		_selected_action.clear()
+		_update_export_mark_button()
 		_clip_title.text = "No matching entries"
 		_usage_label.text = ""
 		_detail_label.text = "Try a different search or category."
@@ -479,11 +511,15 @@ func _select_clip(clip_name: String, restart: bool) -> void:
 	var animation := _player.get_animation(clip_name)
 	animation.loop_mode = Animation.LOOP_LINEAR if _loop_check.button_pressed else Animation.LOOP_NONE
 	_player.speed_scale = _speed_slider.value
-	_player.play(clip_name, 0.18)
+	_player.active = true
+	_player.play(clip_name, 0.0)
+	_player.advance(0.0)
 	if restart:
 		_player.seek(0.0, true)
+		_player.advance(0.0)
 	_play_button.text = "PAUSE"
 	_clip_title.text = _normalize_clip(clip_name)
+	_update_export_mark_button()
 	_usage_label.text = "GAMEPLAY: " + get_gameplay_usage(clip_name)
 	_detail_label.text = "Duration: %.2f seconds   |   %d tracks" % [animation.length, animation.get_track_count()]
 	_update_time_label()
@@ -556,15 +592,19 @@ func _toggle_play() -> void:
 		_player.pause()
 		_play_button.text = "PLAY"
 	else:
-		_player.play(_selected_name)
+		_player.active = true
+		_player.play(_selected_name, 0.0)
+		_player.advance(0.0)
 		_play_button.text = "PAUSE"
 
 
 func _restart_clip() -> void:
 	if _player == null or _selected_name.is_empty():
 		return
-	_player.play(_selected_name)
+	_player.active = true
+	_player.play(_selected_name, 0.0)
 	_player.seek(0.0, true)
+	_player.advance(0.0)
 	_play_button.text = "PAUSE"
 
 
@@ -580,8 +620,9 @@ func _on_speed_changed(value: float) -> void:
 		_player.speed_scale = value
 
 
-func _on_animation_finished(_animation_name: StringName) -> void:
-	_play_button.text = "PLAY"
+func _on_animation_finished(animation_name: StringName) -> void:
+	if String(animation_name) == _selected_name:
+		_play_button.text = "PLAY"
 
 
 func _update_time_label() -> void:
@@ -600,8 +641,81 @@ func _process(_delta: float) -> void:
 func open_gallery() -> void:
 	visible = true
 	if _player != null and not _selected_name.is_empty():
-		_player.play(_selected_name)
+		_player.active = true
+		_player.play(_selected_name, 0.0)
+		_player.advance(0.0)
 		_play_button.text = "PAUSE"
+
+
+func _toggle_export_mark() -> void:
+	if _view_mode != "clips" or _selected_name.is_empty():
+		return
+	if _export_selection.has(_selected_name):
+		_export_selection.erase(_selected_name)
+	else:
+		_export_selection.append(_selected_name)
+	_export_selection.sort()
+	_export_button.text = "EXPORT ZIP (%d)" % _export_selection.size()
+	_update_export_mark_button()
+
+
+func _update_export_mark_button() -> void:
+	if _selected_name.is_empty():
+		_mark_export_button.text = "MARK SELECTED"
+	else:
+		_mark_export_button.text = "UNMARK SELECTED" if _export_selection.has(_selected_name) else "MARK SELECTED"
+
+
+func _open_export_dialog() -> void:
+	if _export_selection.is_empty():
+		if not _selected_name.is_empty() and _view_mode == "clips":
+			_export_selection.append(_selected_name)
+			_export_button.text = "EXPORT ZIP (1)"
+		else:
+			_count_label.text = "Mark one or more clips before exporting."
+			return
+	_export_dialog.popup_centered_ratio(0.82)
+
+
+func _export_selected_zip(path: String) -> void:
+	if _export_selection.is_empty():
+		return
+	var zip := ZIPWriter.new()
+	var open_error := zip.open(path)
+	if open_error != OK:
+		_count_label.text = "Could not create ZIP (error %d)." % open_error
+		return
+	var export_error := OK
+	var manifest := "Project Floodlight animation export\\nSelected clips: %d\\n\\n" % _export_selection.size()
+	for clip_name in _export_selection:
+		var animation := _player.get_animation(clip_name)
+		if animation == null:
+			export_error = ERR_FILE_NOT_FOUND
+			break
+		var safe_name := clip_name.validate_filename()
+		var temp_path := "user://animation_export_staging/%s.tres" % safe_name
+		var dir_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://animation_export_staging"))
+		if dir_error != OK and dir_error != ERR_ALREADY_EXISTS:
+			export_error = dir_error
+			break
+		var save_error := ResourceSaver.save(animation, temp_path)
+		if save_error != OK:
+			export_error = save_error
+			break
+		var bytes := FileAccess.get_file_as_bytes(temp_path)
+			zip.start_file("animations/%s.tres" % safe_name)
+			zip.write_file(bytes)
+			manifest += "%s\\n" % clip_name
+	if export_error == OK:
+		zip.start_file("floodlight_xbot.glb")
+		zip.write_file(FileAccess.get_file_as_bytes(XBOT_PATH))
+		zip.start_file("README.txt")
+		zip.write_file(("The selected Animation resources are exported as Godot .tres files.\\nThe original Floodlight XBot GLB is included as the source rig and animation reference.\\n\\n" + manifest).to_utf8_buffer())
+	zip.close()
+	if export_error != OK:
+		_count_label.text = "Export failed (error %d)." % export_error
+	else:
+		_count_label.text = "Exported %d animations: %s" % [_export_selection.size(), path.get_file()]
 
 
 func _request_close() -> void:
