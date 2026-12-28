@@ -60,6 +60,10 @@ func _run_smoke_test() -> void:
 	if match_ball_body.collision_mask != 3:
 		_fail("The ball must collide with the pitch and ball-only containment barriers.")
 		return
+	for player: MatchPlayer in match_scene.home_players + match_scene.away_players:
+		if player.collision_layer != 4 or player.collision_mask != 1:
+			_fail("Players must use pitch-only physics contacts; team separation is handled by the soft-avoidance system.")
+			return
 	if west_barrier.collision_layer != 2 or east_barrier.collision_layer != 2:
 		_fail("Containment barriers must not block player movement.")
 		return
