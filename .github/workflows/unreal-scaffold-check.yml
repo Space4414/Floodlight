@@ -43,8 +43,8 @@ jobs:
           sudo apt-get install -y blender python3-pip
           blender --background --python-expr "import sys; print('Blender Python:', sys.version)"
           mkdir -p /tmp/blender-wheels /tmp/blender-python-deps
-          python3 -m pip download --only-binary=:all: --python-version 311 --implementation cp --abi cp311 --platform manylinux_2_17_x86_64 --dest /tmp/blender-wheels 'numpy==1.26.4'
-          python3 -m zipfile -e /tmp/blender-wheels/numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl /tmp/blender-python-deps
+          python3 -m pip download --only-binary=:all: --python-version 312 --implementation cp --abi cp312 --platform manylinux_2_17_x86_64 --dest /tmp/blender-wheels 'numpy==1.26.4'
+          python3 -m zipfile -e /tmp/blender-wheels/numpy-1.26.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl /tmp/blender-python-deps
       - name: Convert X Bot and Mixamo clips to UE4 FBX
         run: |
           mkdir -p build/ue4-assets
