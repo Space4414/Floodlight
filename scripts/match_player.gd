@@ -29,6 +29,11 @@ var xbot_enabled: bool = false
 var xbot_current_clip: String = ""
 var xbot_recovering: bool = false
 var xbot_recover_time: float = 0.0
+var smart_motion_enabled: bool = true
+var smart_motion_active: bool = false
+var smart_motion_strength: float = 1.0
+var _smart_overlay_bases: Dictionary = {}
+
 var is_ragdolled: bool = false
 var down_time: float = 0.0
 var down_duration: float = 1.0
@@ -366,8 +371,87 @@ func _xbot_action_clip(action: String) -> String:
 
 
 func _animate_xbot(delta: float, can_sprint: bool) -> void:
+	_clear_smart_motion_overlay()
 	_choose_clip(delta, can_sprint)
 	_advance_clip(delta)
+	_apply_smart_motion(delta)
+
+
+# A lightweight procedural pose layer. Mixamo supplies the broad motion while
+# this layer continuously adjusts gaze, torso, arms and support-foot posture
+# to the live ball and the player's actual velocity.
+func _clear_smart_motion_overlay() -> void:
+	if body_skeleton == null:
+		_smart_overlay_bases.clear()
+		return
+	for bone_index in _smart_overlay_bases:
+		body_skeleton.set_bone_pose_rotation(int(bone_index), _smart_overlay_bases[bone_index])
+	_smart_overlay_bases.clear()
+	smart_motion_active = false
+
+
+func _smart_add_bone_rotation(bone_name: String, offset: Quaternion) -> void:
+	var bone_index := body_skeleton.find_bone(bone_name)
+	if bone_index < 0:
+		return
+	var base_rotation := body_skeleton.get_bone_pose_rotation(bone_index)
+	_smart_overlay_bases[bone_index] = base_rotation
+	body_skeleton.set_bone_pose_rotation(bone_index, base_rotation * offset)
+
+
+func _apply_smart_motion(delta: float) -> void:
+	if not smart_motion_enabled or body_skeleton == null or lite_mode or is_ragdolled:
+		return
+	var weight := clampf(smart_motion_strength, 0.0, 1.0)
+	if weight <= 0.001:
+		return
+
+	var target_local := Vector3(0.0, 0.0, 1.0)
+	var target_distance := 8.0
+	if is_instance_valid(ball):
+		var to_ball := ball.global_position - body_skeleton.global_position
+		target_distance = to_ball.length()
+		if target_distance > 0.05:
+			target_local = body_skeleton.global_transform.basis.inverse() * to_ball.normalized()
+	else:
+		var local_motion := body_skeleton.global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+		if local_motion.length_squared() > 0.04:
+			target_local = local_motion.normalized()
+
+	var ball_attention := 1.0 - clampf(target_distance / 14.0, 0.0, 1.0)
+	var gaze_yaw := clampf(atan2(target_local.x, target_local.z), -0.85, 0.85)
+	var gaze_pitch := clampf(-atan2(target_local.y, Vector2(target_local.x, target_local.z).length()), -0.38, 0.38)
+	var local_velocity := body_skeleton.global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+	var forward_speed := clampf(local_velocity.z / 7.0, -1.0, 1.0)
+	var lateral_speed := clampf(local_velocity.x / 6.0, -1.0, 1.0)
+	var action_focus := 1.0 if animation_action in ["pass", "through_pass", "lob_pass", "lob_through", "shoot", "tackle", "slide", "trap", "receive", "dive"] else 0.55
+
+	# Gaze follows the ball; the neck and head take progressively more of the turn.
+	_smart_add_bone_rotation("mixamorig_Spine2", Quaternion(Vector3.UP, gaze_yaw * 0.16 * ball_attention * weight) * Quaternion(Vector3.RIGHT, -forward_speed * 0.035 * weight))
+	_smart_add_bone_rotation("mixamorig_Neck", Quaternion(Vector3.UP, gaze_yaw * 0.30 * ball_attention * weight))
+	_smart_add_bone_rotation("mixamorig_Head", Quaternion(Vector3.UP, gaze_yaw * 0.48 * ball_attention * weight) * Quaternion(Vector3.RIGHT, gaze_pitch * 0.55 * weight))
+
+	# Arms counterbalance lateral movement and open slightly during ball challenges.
+	var arm_swing := clampf(forward_speed * 0.10, -0.13, 0.13)
+	var arm_balance := lateral_speed * 0.12
+	var challenge := ball_attention * action_focus * weight
+	_smart_add_bone_rotation("mixamorig_LeftArm", Quaternion(Vector3.RIGHT, -arm_swing) * Quaternion(Vector3.BACK, -arm_balance - challenge * 0.10))
+	_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.RIGHT, arm_swing) * Quaternion(Vector3.BACK, arm_balance + challenge * 0.10))
+	_smart_add_bone_rotation("mixamorig_LeftForeArm", Quaternion(Vector3.RIGHT, challenge * 0.08))
+	_smart_add_bone_rotation("mixamorig_RightForeArm", Quaternion(Vector3.RIGHT, challenge * 0.08))
+
+	# Small support-leg adjustments help the feet orient toward a nearby ball
+	# without fighting the main kick, tackle or locomotion animation.
+	if target_distance < 2.4 and not animation_action in ["pass", "through_pass", "lob_pass", "lob_through", "shoot", "dive", "slide"]:
+		var foot_side := -1.0 if target_local.x < 0.0 else 1.0
+		var foot_reach := (1.0 - clampf(target_distance / 2.4, 0.0, 1.0)) * weight
+		var support_bone := "mixamorig_LeftUpLeg" if foot_side < 0.0 else "mixamorig_RightUpLeg"
+		var ankle_bone := "mixamorig_LeftFoot" if foot_side < 0.0 else "mixamorig_RightFoot"
+		_smart_add_bone_rotation(support_bone, Quaternion(Vector3.UP, gaze_yaw * 0.10 * foot_reach))
+		_smart_add_bone_rotation(ankle_bone, Quaternion(Vector3.RIGHT, clampf(-target_local.y, -0.2, 0.2) * foot_reach))
+
+	smart_motion_active = not _smart_overlay_bases.is_empty()
+
 
 
 func _choose_clip(delta: float, can_sprint: bool) -> void:
