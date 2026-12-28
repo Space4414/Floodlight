@@ -635,6 +635,14 @@ func _update_time_label() -> void:
 
 func _process(_delta: float) -> void:
 	if _player != null and not _selected_name.is_empty():
+		# Some imported clips report their end state without keeping the
+		# AnimationPlayer in its playing state. Keep the preview looping when
+		# the Loop control is enabled.
+		if _loop_check.button_pressed and _player.current_animation == _selected_name and not _player.is_playing():
+			_player.play(_selected_name, 0.0)
+			_player.seek(0.0, true)
+			_player.advance(0.0)
+			_play_button.text = "PAUSE"
 		_update_time_label()
 
 
@@ -680,7 +688,7 @@ func _open_export_dialog() -> void:
 func _export_selected_zip(path: String) -> void:
 	if _export_selection.is_empty():
 		return
-	var zip := ZIPWriter.new()
+	var zip := ZIPPacker.new()
 	var open_error := zip.open(path)
 	if open_error != OK:
 		_count_label.text = "Could not create ZIP (error %d)." % open_error
