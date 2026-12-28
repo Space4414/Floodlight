@@ -400,6 +400,43 @@ func _smart_add_bone_rotation(bone_name: String, offset: Quaternion) -> void:
 	body_skeleton.set_bone_pose_rotation(bone_index, current_rotation * offset)
 
 
+func _smart_set_bone_rotation(bone_index: int, rotation: Quaternion) -> void:
+	if not _smart_overlay_bases.has(bone_index):
+		_smart_overlay_bases[bone_index] = body_skeleton.get_bone_pose_rotation(bone_index)
+	body_skeleton.set_bone_pose_rotation(bone_index, rotation)
+
+
+# CCD inverse kinematics for a two-joint leg chain. The Mixamo clip supplies
+# the broad action; this solver adjusts hip/knee so the foot can reach a live
+# target without moving the CharacterBody3D or changing ball physics.
+func _smart_solve_leg_ik(upper_name: String, lower_name: String, foot_name: String, target_world: Vector3, strength: float) -> void:
+	var upper := body_skeleton.find_bone(upper_name)
+	var lower := body_skeleton.find_bone(lower_name)
+	var foot := body_skeleton.find_bone(foot_name)
+	if upper < 0 or lower < 0 or foot < 0 or strength <= 0.001:
+		return
+	var target := body_skeleton.to_local(target_world)
+	for iteration in 3:
+		for joint in [lower, upper]:
+			var joint_position := body_skeleton.get_bone_global_pose(joint).origin
+			var end_position := body_skeleton.get_bone_global_pose(foot).origin
+			var from_joint := end_position - joint_position
+			var to_target := target - joint_position
+			if from_joint.length_squared() < 0.0001 or to_target.length_squared() < 0.0001:
+				continue
+			var delta_global := Quaternion(from_joint.normalized(), to_target.normalized())
+			delta_global = Quaternion.IDENTITY.slerp(delta_global, clampf(strength, 0.0, 1.0))
+			var parent := body_skeleton.get_bone_parent(joint)
+			var parent_basis := Basis.IDENTITY if parent < 0 else body_skeleton.get_bone_global_pose(parent).basis
+			var rest_basis := body_skeleton.get_bone_rest(joint).basis
+			var local_delta := rest_basis.inverse() * parent_basis.inverse() * Basis(delta_global) * parent_basis * rest_basis
+			var next_pose := local_delta.get_rotation_quaternion() * body_skeleton.get_bone_pose_rotation(joint)
+			if not _smart_overlay_bases.has(joint):
+				_smart_overlay_bases[joint] = body_skeleton.get_bone_pose_rotation(joint)
+			body_skeleton.set_bone_pose_rotation(joint, next_pose)
+			body_skeleton.force_update_all_bone_transforms()
+
+
 func _apply_smart_motion(delta: float) -> void:
 	if not smart_motion_enabled or body_skeleton == null or lite_mode or is_ragdolled:
 		return
@@ -464,6 +501,19 @@ func _apply_smart_motion(delta: float) -> void:
 		_smart_add_bone_rotation(support_hip, Quaternion(Vector3.UP, foot_yaw) * Quaternion(Vector3.RIGHT, -clampf(target_local.y, -0.3, 0.5) * 0.10 * close_reach))
 		_smart_add_bone_rotation(support_knee, Quaternion(Vector3.RIGHT, -knee_flex))
 		_smart_add_bone_rotation(support_foot, Quaternion(Vector3.RIGHT, clampf(target_local.y * 0.18, -0.12, 0.12) * close_reach))
+
+		# During a close approach, solve the near-side leg toward a grounded
+		# contact point just beside the ball. Never override active kick clips.
+		if not action_is_kick and not action_is_tackle and target_distance < 1.85:
+			var to_player := global_position - target_position
+			to_player.y = 0.0
+			var contact_world := target_position + to_player.normalized() * 0.24
+			contact_world.y = global_position.y + 0.07
+			var ik_strength := (1.0 - clampf(target_distance / 1.85, 0.0, 1.0)) * weight * 0.82
+			if left_is_near:
+				_smart_solve_leg_ik("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", "mixamorig_LeftFoot", contact_world, ik_strength)
+			else:
+				_smart_solve_leg_ik("mixamorig_RightUpLeg", "mixamorig_RightLeg", "mixamorig_RightFoot", contact_world, ik_strength)
 
 	# A compact brace for a planted pass/shoot and a forward reach when
 	# challenging for the ball. Keep the effect subtle to avoid fighting clips.
