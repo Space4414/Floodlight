@@ -563,6 +563,9 @@ func _apply_smart_motion(delta: float) -> void:
 		target_local = body_skeleton.global_transform.basis.inverse() * to_target.normalized()
 
 	var ball_attention := 1.0 - clampf(target_distance / 14.0, 0.0, 1.0)
+	# Keep contextual upper-body motion broad, but reserve expensive leg IK for
+	# players directly involved in the play or protecting a goal.
+	var detailed_motion := is_user_controlled or is_goalkeeper or target_distance < 2.4 or animation_action != "idle"
 	var gaze_yaw := clampf(atan2(target_local.x, target_local.z), -0.85, 0.85)
 	var gaze_pitch := clampf(-atan2(target_local.y, Vector2(target_local.x, target_local.z).length()), -0.38, 0.38)
 	var local_velocity := body_skeleton.global_transform.basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
@@ -597,7 +600,7 @@ func _apply_smart_motion(delta: float) -> void:
 	var close_reach := (1.0 - clampf(target_distance / 2.0, 0.0, 1.0)) * weight
 	var action_is_kick := animation_action in ["pass", "through_pass", "lob_pass", "lob_through", "shoot", "volley"]
 	var action_is_tackle := animation_action in ["tackle", "slide"]
-	if target_distance < 2.6 and speed < 5.2:
+	if detailed_motion and target_distance < 2.6 and speed < 5.2:
 		var left_is_near := target_local.x < 0.0
 		var support_hip := "mixamorig_LeftUpLeg" if left_is_near else "mixamorig_RightUpLeg"
 		var support_knee := "mixamorig_LeftLeg" if left_is_near else "mixamorig_RightLeg"
@@ -627,7 +630,7 @@ func _apply_smart_motion(delta: float) -> void:
 	# During passes and shots, keep the non-kicking (left) foot beside the ball.
 	# The target is grounded and slightly behind the ball so the player braces
 	# before the authored right-foot swing reaches contact.
-	if action_is_kick and target_distance < 2.4 and is_instance_valid(ball):
+	if detailed_motion and action_is_kick and target_distance < 2.4 and is_instance_valid(ball):
 		var forward := -global_transform.basis.z
 		var support_target := ball.global_position - forward * 0.24 - global_transform.basis.x * 0.28
 		support_target.y = global_position.y + 0.055
@@ -648,7 +651,11 @@ func _apply_smart_motion(delta: float) -> void:
 		_smart_add_bone_rotation("mixamorig_RightArm", Quaternion(Vector3.RIGHT, -vertical_anticipation) * Quaternion(Vector3.BACK, lateral_anticipation))
 
 	# Keep the support foot planted through each locomotion stance phase.
-	_smart_apply_gait_foot_lock(weight)
+	if detailed_motion:
+		_smart_apply_gait_foot_lock(weight)
+	else:
+		_smart_left_foot_planted = false
+		_smart_right_foot_planted = false
 
 	# Action-specific balance makes the same authored clips react to the
 	# actual contest instead of playing as fixed canned gestures.
@@ -859,6 +866,30 @@ func reset_state() -> void:
 	_holding = false
 	if uses_clips():
 		_play_xbot_clip("goalkeeper_idle" if is_goalkeeper else "offensive_idle", true)
+
+
+func apply_replay_animation(clip_name: String, clip_time: float) -> void:
+	if not uses_clips():
+		return
+	var resolved := _resolve_xbot_clip(clip_name)
+	if resolved.is_empty():
+		return
+	xbot_current_clip = resolved
+	_clip_time = maxf(0.0, clip_time)
+	_clip_speed = 1.0
+	if lite_mode:
+		var data: Dictionary = _baked[resolved]
+		var sample_time := fposmod(_clip_time, data.length) if _is_loop(resolved) else minf(_clip_time, data.length)
+		var frames: Array = data.frames
+		var pose: Array = frames[mini(int(sample_time * 20.0), frames.size() - 1)]
+		for bone in BONES.size():
+			body_skeleton.set_bone_pose_rotation(bone, pose[bone])
+		body_skeleton.set_bone_pose_position(0, Vector3(0.0, pose[BONES.size()], 0.0))
+		return
+	if xbot_animation_player.current_animation != resolved:
+		xbot_animation_player.play(resolved, 0.0)
+	xbot_animation_player.seek(minf(_clip_time, _xbot_clip_length(resolved)), true)
+	xbot_animation_player.advance(0.0)
 
 
 func _physics_process(delta: float) -> void:
