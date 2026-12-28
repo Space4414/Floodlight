@@ -468,7 +468,7 @@ func _smart_solve_leg_ik(upper_name: String, lower_name: String, foot_name: Stri
 	if upper < 0 or lower < 0 or foot < 0 or strength <= 0.001:
 		return
 	var target := body_skeleton.to_local(target_world)
-	for iteration in 2:
+	for iteration in 3:
 		for joint in [lower, upper]:
 			var joint_position := body_skeleton.get_bone_global_pose(joint).origin
 			var end_position := body_skeleton.get_bone_global_pose(foot).origin
