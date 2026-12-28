@@ -468,17 +468,17 @@ func _update_possession(delta: float) -> void:
 			_smart_switch_to_loose_ball()
 			smart_switch_pending = false
 		var best: MatchPlayer
-		var best_distance := INF
+		var best_distance_squared := INF
 		for player: MatchPlayer in home_players + away_players:
 			var reach := (2.15 if player.animation_action == "dive" else 1.2) if player.is_goalkeeper else (1.35 if player == receiver_player else 1.0)
 			var height := 2.3 if player.is_goalkeeper else 1.4
-			if lofted and ball.linear_velocity.y < 0.0 and _flat(player.global_position - landing).length() < 2.0:
+			if lofted and ball.linear_velocity.y < 0.0 and _flat(player.global_position - landing).length_squared() < 4.0:
 				reach = maxf(reach, 1.8)
 				height = 2.2
-			var distance := _dist(player, ball)
-			if not lockout.has(player) and not player.is_ragdolled and distance < reach and distance < best_distance and ball.global_position.y < height:
+			var distance_squared := _flat(player.global_position - ball.global_position).length_squared()
+			if not lockout.has(player) and not player.is_ragdolled and distance_squared < reach * reach and distance_squared < best_distance_squared and ball.global_position.y < height:
 				best = player
-				best_distance = distance
+				best_distance_squared = distance_squared
 		if best != null:
 			if best.is_goalkeeper and not _keeper_holds(best):
 				lockout[best] = 1.2
@@ -494,7 +494,11 @@ func _update_possession(delta: float) -> void:
 		owned_time += delta
 		if steal_protect <= 0.0 and not ball_owner.is_goalkeeper:
 			for player: MatchPlayer in home_players + away_players:
-				if player.is_home_team == ball_owner.is_home_team or lockout.has(player) or player.is_ragdolled or (_dist(player, ball) > 1.1 and _dist(player, ball_owner) > 1.6):
+				if player.is_home_team == ball_owner.is_home_team or lockout.has(player) or player.is_ragdolled:
+					continue
+				var ball_gap_squared := _flat(player.global_position - ball.global_position).length_squared()
+				var owner_gap_squared := _flat(player.global_position - ball_owner.global_position).length_squared()
+				if ball_gap_squared > 1.21 and owner_gap_squared > 2.56:
 					continue
 				var rate := 1.8 if player == selected_player and press_held else (0.55 if player.is_home_team else 0.25 + difficulty * 0.3)
 				if randf() < rate * delta:
