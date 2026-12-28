@@ -20,6 +20,7 @@ var referee_marker: Label3D
 var referee_target := Vector3.ZERO
 var referee_whistle_timer := 0.0
 var foul_cooldown := 0.0
+var fouls_enabled := true
 var player_foul_counts: Dictionary = {}
 var yellow_cards: Dictionary = {}
 var red_cards: Dictionary = {}
@@ -1712,7 +1713,7 @@ func _is_penalty_area(position: Vector3, attacking_home: bool) -> bool:
 
 
 func _maybe_call_foul(tackler: MatchPlayer, carrier: MatchPlayer) -> bool:
-	if foul_cooldown > 0.0 or carrier == null or carrier.is_goalkeeper or tackler == carrier:
+	if not fouls_enabled or foul_cooldown > 0.0 or carrier == null or carrier.is_goalkeeper or tackler == carrier:
 		return false
 	var relative := _flat(tackler.global_position - carrier.global_position)
 	if relative.length_squared() < 0.01:

@@ -26,6 +26,8 @@ func _run_smoke_test() -> void:
 	if match_scene._get_referee_count() != 1:
 		_fail("A visible on-pitch referee was not created.")
 		return
+	# Keep the long legacy gameplay regression deterministic; foul cases are tested directly below.
+	match_scene.fouls_enabled = false
 	if not match_scene._is_penalty_area(Vector3(0.0, 0.2, 48.0), true):
 		_fail("The attacking penalty-area detector missed a valid home-side box position.")
 		return
@@ -60,6 +62,14 @@ func _run_smoke_test() -> void:
 	match_scene._take_restart(true)
 	if match_scene.restart_kind != "" or match_scene.ball.linear_velocity.length() < 15.0:
 		_fail("Penalty kick did not execute its dedicated shot.")
+		return
+	match_scene._reset_positions()
+	# A foul in the attacking box must award a penalty and summon the referee.
+	match_scene.home_players[8].global_position = Vector3(0.0, 0.0, 48.0)
+	match_scene.away_players[4].global_position = Vector3(1.0, 0.0, 47.0)
+	match_scene._award_foul(match_scene.away_players[4], match_scene.home_players[8])
+	if match_scene.restart_kind != "PENALTY" or not match_scene.referee_marker.visible:
+		_fail("A foul in the box did not produce a penalty decision and referee signal.")
 		return
 	match_scene._reset_positions()
 	match_menu.call("start", 1)
