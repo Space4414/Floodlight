@@ -43,6 +43,15 @@ var stadium_enabled := true
 var fps_optimization := false
 var adaptive_controls := true
 var match_started := false
+var scoreboard_layer: CanvasLayer
+var scoreboard_label: Label
+var match_elapsed_seconds := 0.0
+var _ai_update_accumulator := 0.0
+const AI_UPDATE_INTERVAL := 1.0 / 30.0
+var _camera_focus := Vector3.ZERO
+var _camera_focus_initialized := false
+var _camera_switch_blend := 1.0
+var _pending_kickoff_home := false
 
 # A compact rolling buffer records transforms and authored animation times,
 # not a second physics simulation. 15 Hz is enough for smooth interpolated playback.
@@ -83,6 +92,7 @@ func _ready() -> void:
 	touch_controls.set_adaptive_layout(adaptive_controls)
 	touch_controls.set_camera_height(camera_height)
 	_create_guides()
+	_create_scoreboard()
 	touch_controls.pass_released.connect(_release.bind("pass"))
 	touch_controls.shoot_released.connect(_release.bind("shoot"))
 	touch_controls.kick_pressed.connect(_on_kick_pressed)
@@ -144,6 +154,7 @@ func _prepare_kickoff() -> void:
 	match_started = false
 	if hud_label:
 		hud_label.text = "FLOODLIGHT  •  KICK-OFF\nPass or shoot to start play."
+	_update_scoreboard(0.0)
 
 
 func _begin_kickoff() -> void:
@@ -154,6 +165,7 @@ func _begin_kickoff() -> void:
 	get_tree().paused = false
 	if hud_label:
 		hud_label.text = "FLOODLIGHT  •  KICK-OFF"
+	_update_scoreboard(0.0)
 
 
 func _pause_match() -> void:
@@ -234,14 +246,21 @@ func _add_key_action(action_name: String, key: Key) -> void:
 func _physics_process(delta: float) -> void:
 	if _goal_replay_active:
 		_update_goal_replay(delta)
+		_update_scoreboard(0.0)
 		return
+	if match_started and restart_kind == "":
+		match_elapsed_seconds += delta
 	_update_aim()
 	if restart_kind != "":
 		_update_restart(delta)
 	else:
 		_update_possession(delta)
 		_update_player_control()
-		_update_team_ai(delta)
+		_ai_update_accumulator += delta
+		if _ai_update_accumulator >= AI_UPDATE_INTERVAL:
+			var ai_delta := _ai_update_accumulator
+			_ai_update_accumulator = fposmod(_ai_update_accumulator, AI_UPDATE_INTERVAL)
+			_update_team_ai(ai_delta)
 		_update_receiving(delta)
 		_carry_ball(delta)
 		_apply_spin(delta)
@@ -251,6 +270,7 @@ func _physics_process(delta: float) -> void:
 	_update_charge(delta)
 	_update_guides()
 	_update_landing()
+	_update_scoreboard(0.0)
 
 
 func _capture_goal_replay_frame(force: bool = false) -> void:
@@ -357,6 +377,44 @@ func _reset_after_goal() -> void:
 			return
 	super()
 	_goal_replay_buffer.clear()
+	_prepare_center_kickoff(_pending_kickoff_home)
+
+
+func _prepare_center_kickoff(for_home: bool) -> void:
+	restart_kind = "KICKOFF"
+	restart_home = for_home
+	restart_timer = 1.0
+	restart_taker = home_players[9] if for_home else away_players[9]
+	receiver_player = null
+	ball_owner = null
+	charging = ""
+	buffered = ""
+	press_held = false
+	possession_known = false
+	spin = Vector3.ZERO
+	lofted = false
+	for player: MatchPlayer in home_players + away_players:
+		player.reset_state()
+		player.velocity = Vector3.ZERO
+		player.move_direction = Vector3.ZERO
+		player.sprinting = false
+		player.global_position = player.formation_position
+	_face_forward()
+	for player: MatchPlayer in (away_players if for_home else home_players):
+		if not player.is_goalkeeper and absf(player.global_position.z) < 9.15:
+			player.global_position.z = 10.0 if player.is_home_team else -10.0
+	restart_taker.global_position = Vector3(0.0, 0.0, -1.35 if for_home else 1.35)
+	restart_taker.rotation.y = PI if for_home else 0.0
+	_select_player(home_players.find(restart_taker) if for_home else 9)
+	ball.freeze = true
+	ball.global_position = Vector3(0.0, 0.2, 0.0)
+	ball.linear_velocity = Vector3.ZERO
+	ball.angular_velocity = Vector3.ZERO
+	match_started = true
+	touch_controls.visible = true
+	if hud_label:
+		hud_label.text = "KICK-OFF  •  %s TEAM\nPass or shoot to restart." % ("RED" if for_home else "BLUE")
+	_update_scoreboard(0.0)
 
 
 func _screen_input() -> Vector3:
@@ -451,7 +509,7 @@ func _give_ball(player: MatchPlayer) -> void:
 	ball.freeze = true
 	smart_switch_pending = false
 	if player.is_home_team:
-		if not player.is_goalkeeper and player != selected_player:
+		if player != selected_player:
 			_select_player(home_players.find(player))
 	else:
 		# Defending starts with the nearest available outfield player to the carrier.
@@ -491,8 +549,12 @@ func _apply_spin(delta: float) -> void:
 func _carry_ball(delta: float) -> void:
 	if ball_owner == null:
 		return
-	# Always in front of the feet, so sprinting and quick turns keep it.
 	var direction := _facing(ball_owner)
+	if ball_owner.is_goalkeeper:
+		# Keep the held ball at chest height until the user chooses a distribution.
+		var keeper_spot := ball_owner.global_position + direction * 0.22 + Vector3.UP * 1.15
+		ball.global_position = ball.global_position.lerp(keeper_spot, clampf(delta * 14.0, 0.0, 1.0))
+		return
 	var spot := ball_owner.global_position + direction * 0.8 + _flat(ball_owner.velocity) * delta
 	spot.y = 0.13
 	var held := ball.global_position.lerp(spot, clampf(delta * 18.0, 0.0, 1.0))
@@ -828,6 +890,9 @@ func _play_owner(player: MatchPlayer) -> void:
 	var think := 1.2 - difficulty * 0.3
 	if player.is_goalkeeper:
 		player.move_direction = Vector3.ZERO
+		# The human keeper must never auto-throw or auto-punt the ball.
+		if player.is_home_team:
+			return
 		if owned_time > 1.0:
 			_ai_pass(player, _best_mate(player).mate)
 		return
@@ -946,6 +1011,16 @@ func _pass_ball(kind: String = "pass") -> void:
 	var offset := _flat(plan.target - ball.global_position)
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
 	var kick_animation := "pass"
+	if kicker.is_goalkeeper:
+		# PASS is a user-directed keeper throw with a controllable arc.
+		var throw_direction := _flat(plan.target - ball.global_position)
+		if throw_direction.length_squared() < 0.01:
+			throw_direction = aim
+		throw_direction = throw_direction.normalized()
+		kicker.play_action("pass", 0.48)
+		var throw_speed := lerpf(13.0, 23.0, power)
+		_kick(throw_direction * throw_speed + Vector3.UP * (3.4 + power * 2.8))
+		return
 	if kind == "THROUGH":
 		kick_animation = "through_pass"
 	elif kind == "LOB":
@@ -972,6 +1047,15 @@ func _pass_ball(kind: String = "pass") -> void:
 
 func _shoot_ball() -> void:
 	var kicker: MatchPlayer = selected_player if ball_owner == null else ball_owner
+	if kicker.is_goalkeeper:
+		# SHOOT becomes a deliberate long punt, also aimed with the movement stick.
+		var punt_direction := aim
+		if punt_direction.length_squared() < 0.01:
+			punt_direction = _facing(kicker)
+		punt_direction = _flat(punt_direction).normalized()
+		kicker.play_action("shoot", 0.5)
+		_kick(punt_direction * lerpf(19.0, 31.0, power) + Vector3.UP * lerpf(6.0, 10.0, power))
+		return
 	var target := _shot_target()
 	var stick := _screen_input()
 	_smart_shot(kicker, target, power, absf(stick.x) if absf(stick.x) > 0.35 else 0.0)
@@ -1076,21 +1160,27 @@ func _create_camera() -> void:
 func _update_camera(delta: float) -> void:
 	if camera == null or ball == null or _goal_replay_active:
 		return
-	# Elevated sideline broadcast framing: keep the ball central while allowing
-	# enough pitch ahead of the selected player to read the next pass.
-	var focus := ball.global_position
-	focus = Vector3(clampf(focus.x * 0.68, -25.0, 25.0), 0.0, clampf(focus.z * 0.94, -48.0, 48.0))
+	# The ball remains the anchor. A newly selected player only influences a
+	# small part of the frame, and that influence fades in rather than jumping.
+	var ball_focus := ball.global_position
+	var focus_target := Vector3(clampf(ball_focus.x * 0.68, -25.0, 25.0), 0.0, clampf(ball_focus.z * 0.94, -48.0, 48.0))
+	_camera_switch_blend = move_toward(_camera_switch_blend, 1.0, delta * 1.35)
 	if selected_player != null:
 		var player_focus := selected_player.global_position
 		player_focus.y = 0.0
-		focus = focus.lerp(player_focus, 0.14)
+		focus_target = focus_target.lerp(player_focus, 0.10 * _camera_switch_blend)
+	if not _camera_focus_initialized:
+		_camera_focus = focus_target
+		_camera_focus_initialized = true
+	var focus_smoothing := 1.0 - exp(-delta * 1.9)
+	_camera_focus = _camera_focus.lerp(focus_target, focus_smoothing)
 	var offset := Vector3(CAMERA_OFFSET.x, camera_height, CAMERA_OFFSET.z)
-	var smoothing := 1.0 - exp(-delta * 3.8)
-	camera.global_position = camera.global_position.lerp(focus + offset, smoothing)
+	var camera_smoothing := 1.0 - exp(-delta * 2.7)
+	camera.global_position = camera.global_position.lerp(_camera_focus + offset, camera_smoothing)
 	var separation := 0.0 if selected_player == null else _flat(ball.global_position - selected_player.global_position).length()
-	var target_fov := lerpf(40.0, 47.0, clampf(separation / 20.0, 0.0, 1.0))
-	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-delta * 2.4))
-	camera.look_at(focus + Vector3(6.0, 0.0, 0.0), Vector3.UP)
+	var target_fov := lerpf(41.0, 46.0, clampf(separation / 24.0, 0.0, 1.0))
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-delta * 1.7))
+	camera.look_at(_camera_focus + Vector3(6.0, 0.0, 0.0), Vector3.UP)
 
 
 func _on_camera_height_changed(value: float) -> void:
@@ -1166,11 +1256,51 @@ func _update_charge(delta: float) -> void:
 
 
 func _select_player(index: int) -> void:
+	var previous := selected_player
 	super(index)
+	if previous != selected_player:
+		_camera_switch_blend = 0.0
 	if selected_player != receiver_player:
 		receiver_player = null
 	charging = ""
 	buffered = ""
+
+
+func _create_scoreboard() -> void:
+	scoreboard_layer = CanvasLayer.new()
+	scoreboard_layer.name = "Scoreboard"
+	scoreboard_layer.layer = 5
+	add_child(scoreboard_layer)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.offset_left = -190.0
+	panel.offset_right = 190.0
+	panel.offset_top = 14.0
+	panel.offset_bottom = 82.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.045, 0.065, 0.88)
+	style.set_corner_radius_all(14)
+	style.set_border_width_all(1)
+	style.border_color = Color(0.72, 0.78, 0.92, 0.65)
+	panel.add_theme_stylebox_override("panel", style)
+	scoreboard_layer.add_child(panel)
+	scoreboard_label = Label.new()
+	scoreboard_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	scoreboard_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	scoreboard_label.add_theme_font_size_override("font_size", 25)
+	scoreboard_label.add_theme_color_override("font_color", Color(0.98, 0.98, 1.0))
+	panel.add_child(scoreboard_label)
+	_update_scoreboard(0.0)
+
+
+func _update_scoreboard(_delta: float) -> void:
+	if scoreboard_label == null:
+		return
+	var total_seconds := int(floor(match_elapsed_seconds))
+	var minutes := int(total_seconds / 60)
+	var seconds := total_seconds % 60
+	scoreboard_label.text = "RED   %d  -  %d   BLUE     %02d:%02d" % [match_score.x, match_score.y, minutes, seconds]
 
 
 func _create_guides() -> void:
@@ -1224,8 +1354,11 @@ func _update_goal_detection() -> void:
 		if absf(p.x) < 3.66 and p.y < 2.44:
 			if side < 0.0:
 				match_score.y += 1
+				_pending_kickoff_home = true
 			else:
 				match_score.x += 1
+				_pending_kickoff_home = false
+			_update_scoreboard(0.0)
 			_reset_after_goal()
 			return
 		# Home defends -Z, away defends +Z.
@@ -1300,7 +1433,7 @@ func _update_restart(delta: float) -> void:
 	if restart_home:
 		if shoot or passing:
 			_take_restart(shoot)
-	elif restart_timer <= 0.0:
+	elif restart_timer <= 0.0 and restart_kind != "GOAL KICK":
 		_take_restart(false)
 
 
@@ -1355,3 +1488,4 @@ func _reset_positions() -> void:
 		player.reset_state()
 	smart_switch_pending = false
 	_face_forward()
+	_camera_focus_initialized = false
