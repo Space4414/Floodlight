@@ -166,6 +166,43 @@ func _run_smoke_test() -> void:
 		_fail("Tackle action did not engage its context-aware bracing posture.")
 		return
 	controlled_player._clear_smart_motion_overlay()
+
+	# Jog cycles must lock the stance foot in world space and alternate feet.
+	controlled_player._play_xbot_clip("jog_forward", true)
+	controlled_player.animation_action = "idle"
+	controlled_player.velocity = Vector3(3.0, 0.0, 0.0)
+	controlled_player._clip_time = 0.08
+	controlled_player._smart_apply_gait_foot_lock(1.0)
+	if not controlled_player._smart_left_foot_planted:
+		_fail("Locomotion did not lock the left foot during its stance phase.")
+		return
+	var left_anchor := controlled_player._smart_left_foot_anchor
+	controlled_player._clip_time = controlled_player._xbot_clip_length(controlled_player.xbot_current_clip) * 0.76
+	controlled_player._smart_apply_gait_foot_lock(1.0)
+	if controlled_player._smart_left_foot_planted or not controlled_player._smart_right_foot_planted:
+		_fail("Gait foot locking did not alternate to the right stance foot.")
+		return
+	if absf(left_anchor.y - (controlled_player.global_position.y + 0.055)) > 0.01:
+		_fail("Gait foot lock did not anchor the foot to pitch height.")
+		return
+	controlled_player._clear_smart_motion_overlay()
+	controlled_player.velocity = Vector3.ZERO
+
+	# Goalkeeper anticipation should react asymmetrically to a ball approaching
+	# from one side, before a dive action begins.
+	controlled_player.is_goalkeeper = true
+	match_ball_body.global_position = controlled_player.global_position + Vector3(2.0, 0.9, -3.0)
+	controlled_player._play_xbot_clip("goalkeeper_idle", true)
+	var keeper_spine := rig.find_bone("mixamorig_Spine")
+	var keeper_spine_before := rig.get_bone_pose_rotation(keeper_spine)
+	controlled_player._apply_smart_motion(1.0 / 60.0)
+	if keeper_spine_before.angle_to(rig.get_bone_pose_rotation(keeper_spine)) < 0.001:
+		_fail("Goalkeeper stance did not anticipate the incoming ball lane.")
+		return
+	controlled_player._clear_smart_motion_overlay()
+	controlled_player.is_goalkeeper = false
+	controlled_player._play_xbot_clip("offensive_idle", true)
+
 	if rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y < 1.4:
 		_fail("X Bot bones are collapsed; the model would display wrongly.")
 		return
