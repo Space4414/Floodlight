@@ -131,6 +131,7 @@ func _ready() -> void:
 
 func _on_match_start(level: int) -> void:
 	difficulty = level
+	scoreboard_layer.visible = true
 	match_elapsed_seconds = 0.0
 	match_score = Vector2i.ZERO
 	_scoreboard_last_text = ""
@@ -188,6 +189,8 @@ func _resume_match() -> void:
 
 func _return_to_title() -> void:
 	match_started = false
+	if scoreboard_layer != null:
+		scoreboard_layer.visible = false
 	_reset_positions()
 	touch_controls.visible = false
 	get_tree().paused = true
@@ -406,7 +409,7 @@ func _prepare_center_kickoff(for_home: bool) -> void:
 	_face_forward()
 	for player: MatchPlayer in (away_players if for_home else home_players):
 		if not player.is_goalkeeper and absf(player.global_position.z) < 9.15:
-			player.global_position.z = 10.0 if player.is_home_team else -10.0
+			player.global_position.z = -10.0 if player.is_home_team else 10.0
 	restart_taker.global_position = Vector3(0.0, 0.0, -1.35 if for_home else 1.35)
 	restart_taker.rotation.y = PI if for_home else 0.0
 	_select_player(home_players.find(restart_taker) if for_home else 9)
@@ -1274,6 +1277,7 @@ func _create_scoreboard() -> void:
 	scoreboard_layer = CanvasLayer.new()
 	scoreboard_layer.name = "Scoreboard"
 	scoreboard_layer.layer = 5
+	scoreboard_layer.visible = false
 	add_child(scoreboard_layer)
 	var panel := PanelContainer.new()
 	panel.anchor_left = 0.5
