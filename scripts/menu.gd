@@ -59,12 +59,11 @@ func _ready() -> void:
 	_column.custom_minimum_size = Vector2(440, 0)
 	_column.add_theme_constant_override("separation", 14)
 	card.add_child(_column)
-	_title.add_theme_color_override("font_color", Color(0.95, 0.93, 1.0))
-	_title.add_theme_font_size_override("font_size", 58)
 	_title = Label.new()
 	_title.text = "FLOODLIGHT"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 54)
+	_title.add_theme_font_size_override("font_size", 58)
+	_title.add_theme_color_override("font_color", Color(0.95, 0.93, 1.0))
 	_column.add_child(_title)
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
