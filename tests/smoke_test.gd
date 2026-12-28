@@ -126,6 +126,18 @@ func _run_smoke_test() -> void:
 	if controlled_player.smart_motion_active or rig.get_bone_pose_rotation(head_bone).angle_to(head_before) > 0.001:
 		_fail("The procedural pose overlay did not restore its animation base pose.")
 		return
+	if not controlled_player._smart_bone_indices.has("mixamorig_Head"):
+		_fail("X Bot bone indices were not cached for runtime animation updates.")
+		return
+	# Distant outfielders keep their authored clip but skip unnecessary live IK.
+	controlled_player.is_user_controlled = false
+	match_ball_body.global_position = controlled_player.global_position + Vector3(20.0, 0.4, 0.0)
+	controlled_player._apply_smart_motion(1.0 / 60.0)
+	if controlled_player.smart_motion_active:
+		_fail("Distant off-ball players should skip the expensive procedural overlay.")
+		return
+	controlled_player.is_user_controlled = true
+	match_ball_body.global_position = controlled_player.global_position + Vector3(3.5, 0.4, 1.0)
 	match_ball_body.global_position = Vector3(0.0, 0.45, 0.0)
 	var ik_hip := rig.find_bone("mixamorig_LeftUpLeg")
 	var ik_knee := rig.find_bone("mixamorig_LeftLeg")
@@ -140,6 +152,21 @@ func _run_smoke_test() -> void:
 	if hip_before_ik.angle_to(rig.get_bone_pose_rotation(ik_hip)) > 0.001 or knee_before_ik.angle_to(rig.get_bone_pose_rotation(ik_knee)) > 0.001:
 		_fail("Leg IK did not restore the original animated pose.")
 		return
+
+	# Separation forces are computed once per physics frame, with symmetric
+	# pair contributions so player avoidance remains consistent.
+	var separation_a: MatchPlayer = home_team.get_node("Player_10")
+	var separation_b: MatchPlayer = away_team.get_node("Player_10")
+	separation_a.global_position = Vector3.ZERO
+	separation_b.global_position = Vector3(1.0, 0.0, 0.0)
+	match_scene._separation_cache_frame = -1
+	var separation_force_a: Vector3 = match_scene._get_player_separation(separation_a)
+	var separation_force_b: Vector3 = match_scene._get_player_separation(separation_b)
+	if separation_force_a.x <= 0.0 or separation_force_b.x >= 0.0:
+		_fail("Cached player separation did not preserve pairwise avoidance directions.")
+		return
+	match_scene._separation_cache_frame = -1
+	match_scene._reset_positions()
 
 	# A grounded pass should plant the support foot beside the ball without
 	# replacing the authored kick animation.
