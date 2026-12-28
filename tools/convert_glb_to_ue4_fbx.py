@@ -3,9 +3,16 @@ import json
 import sys
 from pathlib import Path
 
+# Ubuntu's packaged Blender uses its own Python runtime. Supply a matching
+# manylinux CPython wheel from CI rather than assuming system site-packages
+# are visible inside Blender.
+wheel_site = Path("/tmp/blender-python-deps")
+if wheel_site.is_dir():
+    sys.path.insert(0, str(wheel_site))
+
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if len(args) != 2:
-    raise SystemExit("Usage: blender --background --python convert_glb_to_ue4_fbx.py -- input.glb output.fbx")
+    raise SystemExit("Usage: blender --background --python tools/convert_glb_to_ue4_fbx.py -- input.glb output.fbx")
 
 source = Path(args[0]).resolve()
 destination = Path(args[1]).resolve()
@@ -13,6 +20,11 @@ destination.parent.mkdir(parents=True, exist_ok=True)
 
 if not source.is_file():
     raise SystemExit("Missing source GLB: " + str(source))
+
+try:
+    import numpy  # noqa: F401
+except ImportError as error:
+    raise SystemExit("Blender's glTF importer requires NumPy in its Python environment: " + str(error))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(source))
@@ -59,8 +71,8 @@ if not destination.is_file() or destination.stat().st_size < 100000:
     raise SystemExit("FBX export missing or unexpectedly small.")
 
 manifest = {
-    "source": str(source.name),
-    "output": str(destination.name),
+    "source": source.name,
+    "output": destination.name,
     "armature_count": len(armatures),
     "mesh_count": len(meshes),
     "animation_count": len(actions),
@@ -77,6 +89,7 @@ manifest_path = destination.with_suffix(".manifest.json")
 manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 print("UE4 FBX export complete")
+print("Blender Python:", sys.version)
 print("Armatures:", len(armatures))
 print("Meshes:", len(meshes))
 print("Animation actions:", len(actions))
