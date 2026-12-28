@@ -115,6 +115,19 @@ func _run_smoke_test() -> void:
 		_fail("The procedural pose overlay did not restore its animation base pose.")
 		return
 	match_ball_body.global_position = Vector3(0.0, 0.45, 0.0)
+	var ik_hip := rig.find_bone("mixamorig_LeftUpLeg")
+	var ik_knee := rig.find_bone("mixamorig_LeftLeg")
+	var hip_before_ik := rig.get_bone_pose_rotation(ik_hip)
+	var knee_before_ik := rig.get_bone_pose_rotation(ik_knee)
+	controlled_player._smart_solve_leg_ik("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", "mixamorig_LeftFoot", controlled_player.global_position + Vector3(0.65, 0.08, 0.45), 0.8)
+	var ik_changed := hip_before_ik.angle_to(rig.get_bone_pose_rotation(ik_hip)) > 0.001 or knee_before_ik.angle_to(rig.get_bone_pose_rotation(ik_knee)) > 0.001
+	if not ik_changed:
+		_fail("Two-joint procedural leg IK did not adjust the leg toward its contact target.")
+		return
+	controlled_player._clear_smart_motion_overlay()
+	if hip_before_ik.angle_to(rig.get_bone_pose_rotation(ik_hip)) > 0.001 or knee_before_ik.angle_to(rig.get_bone_pose_rotation(ik_knee)) > 0.001:
+		_fail("Leg IK did not restore the original animated pose.")
+		return
 	if rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y < 1.4:
 		_fail("X Bot bones are collapsed; the model would display wrongly.")
 		return
