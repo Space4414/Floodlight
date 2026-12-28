@@ -84,6 +84,7 @@ const SKINS := [Color(0.80, 0.58, 0.42), Color(0.62, 0.42, 0.29), Color(0.42, 0.
 
 static var _mesh_cache := {}
 static var _material: StandardMaterial3D
+static var _xbot_material_cache := {}
 
 
 func build_humanoid(team_material: Material) -> void:
@@ -262,9 +263,13 @@ func _tint_xbot_meshes(node: Node, shirt: Color) -> void:
 		var mesh_instance := node as MeshInstance3D
 		if mesh_instance.mesh != null:
 			var kit_color := shirt.darkened(0.58) if String(mesh_instance.name).to_lower().contains("joints") else shirt
-			var kit_material := StandardMaterial3D.new()
-			kit_material.albedo_color = kit_color
-			kit_material.roughness = 0.88
+			var material_key := kit_color.to_html()
+			if not _xbot_material_cache.has(material_key):
+				var kit_material := StandardMaterial3D.new()
+				kit_material.albedo_color = kit_color
+				kit_material.roughness = 0.88
+				_xbot_material_cache[material_key] = kit_material
+			var kit_material: Material = _xbot_material_cache[material_key]
 			for surface in mesh_instance.mesh.get_surface_count():
 				mesh_instance.set_surface_override_material(surface, kit_material)
 	for child in node.get_children():
