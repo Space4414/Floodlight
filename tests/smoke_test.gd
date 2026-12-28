@@ -147,6 +147,25 @@ func _run_smoke_test() -> void:
 	if support_hip_before.angle_to(rig.get_bone_pose_rotation(support_hip)) > 0.001 or support_knee_before.angle_to(rig.get_bone_pose_rotation(support_knee)) > 0.001:
 		_fail("Support-foot IK did not restore the kick animation pose.")
 		return
+
+	# Shielding and tackling must produce different live body responses.
+	match_ball_body.global_position = controlled_player.global_position + Vector3(0.35, 0.25, 0.85)
+	controlled_player.play_action("shield", 0.5)
+	var spine_bone := rig.find_bone("mixamorig_Spine")
+	var spine_before_shield := rig.get_bone_pose_rotation(spine_bone)
+	controlled_player._apply_smart_motion(1.0 / 60.0)
+	if spine_before_shield.angle_to(rig.get_bone_pose_rotation(spine_bone)) < 0.001:
+		_fail("Shield action did not engage its protective body posture.")
+		return
+	controlled_player._clear_smart_motion_overlay()
+	controlled_player.play_action("tackle", 0.5)
+	var hips_bone := rig.find_bone("mixamorig_Hips")
+	var hips_before_tackle := rig.get_bone_pose_rotation(hips_bone)
+	controlled_player._apply_smart_motion(1.0 / 60.0)
+	if hips_before_tackle.angle_to(rig.get_bone_pose_rotation(hips_bone)) < 0.001:
+		_fail("Tackle action did not engage its context-aware bracing posture.")
+		return
+	controlled_player._clear_smart_motion_overlay()
 	if rig.get_bone_global_pose(rig.find_bone("mixamorig_Head")).origin.y < 1.4:
 		_fail("X Bot bones are collapsed; the model would display wrongly.")
 		return
