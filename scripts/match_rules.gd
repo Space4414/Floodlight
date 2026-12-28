@@ -814,8 +814,8 @@ func _tackle() -> void:
 	var to_ball := _flat(ball.global_position - selected_player.global_position)
 	if to_ball.length() > 3.0 or lockout.has(selected_player) or selected_player.is_ragdolled:
 		return
-	var carrier := ball_owner
-	if carrier != null and _maybe_call_foul(selected_player, carrier):
+	var carrier_before_tackle := ball_owner
+	if carrier_before_tackle != null and _maybe_call_foul(selected_player, carrier_before_tackle):
 		return
 	var tackle_key := "home_tackles" if selected_player.is_home_team else "away_tackles"
 	match_stats[tackle_key] = int(match_stats[tackle_key]) + 1
@@ -1736,8 +1736,11 @@ func _award_foul(tackler: MatchPlayer, victim: MatchPlayer) -> void:
 		yellow_cards[foul_key] = true
 	elif count >= 4:
 		red_cards[foul_key] = true
-		if tackler.is_home_team:
-			tack_direction_placeholder()
+		if is_instance_valid(tackler):
+			tackler.visible = false
+			tackler.collision_layer = 0
+			tackler.collision_mask = 0
+			tackler.set_physics_process(false)
 	var card_text := "YELLOW CARD" if count == 2 else ("RED CARD" if count >= 4 else "FOUL")
 	referee_target = spot + Vector3(2.0, 0.0, 1.5)
 	referee_whistle_timer = 2.2
