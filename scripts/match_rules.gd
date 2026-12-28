@@ -1838,8 +1838,8 @@ func _update_restart(delta: float) -> void:
 	touch_controls.set_defending_state(false)
 	switch_requested = false
 	tackle_requested = false
+	_update_set_piece_movement(delta)
 	if restart_phase != "":
-		_update_set_piece_movement(delta)
 		var shoot := shoot_requested or Input.is_action_just_pressed("shoot_ball")
 		var passing := pass_requested or Input.is_action_just_pressed("pass_ball")
 		pass_requested = false
@@ -1861,7 +1861,7 @@ func _update_restart(delta: float) -> void:
 	if restart_home:
 		if shoot or passing:
 			_take_restart(shoot)
-	elif restart_timer <= 0.0 and restart_kind != "GOAL KICK":
+	elif restart_timer <= 0.0:
 		_take_restart(false)
 
 
@@ -1870,42 +1870,49 @@ func _update_set_piece_movement(delta: float) -> void:
 		return
 	var team: Array[MatchPlayer] = home_players if restart_home else away_players
 	var opponents: Array[MatchPlayer] = away_players if restart_home else home_players
+	var attack_sign := 1.0 if restart_home else -1.0
 	var side := signf(restart_spot.z)
-	var infield := _flat(-restart_spot).normalized()
-	if restart_kind == "KICK-IN":
-		infield = Vector3(-signf(restart_spot.x), 0.0, 0.0)
-	elif restart_kind == "CORNER":
+	var touch_infield := Vector3(-signf(restart_spot.x), 0.0, 0.0)
+	if restart_kind == "CORNER":
 		for i in range(1, team.size()):
 			var runner: MatchPlayer = team[i]
 			if runner == restart_taker or runner.is_goalkeeper:
 				continue
-			var lane := float(i - 5)
-			var target := Vector3(clampf(lane * 2.25, -13.0, 13.0), 0.0, side * (FIELD_HALF_LENGTH - 6.0 - float(i % 3) * 2.0))
-			_set_ai_movement(runner, target, 4.8)
+			_go(runner, _corner_attack_target(i, restart_spot), 4.9, 3.0)
 		for i in range(1, opponents.size()):
 			var marker: MatchPlayer = opponents[i]
 			if marker.is_goalkeeper:
 				continue
-			var lane := float(i - 5)
-			var target := Vector3(clampf(lane * 2.15, -12.0, 12.0), 0.0, side * (FIELD_HALF_LENGTH - 4.5 - float(i % 3) * 2.0))
-			_set_ai_movement(marker, target, 4.4)
-	else:
+			_go(marker, _corner_defend_target(i, restart_spot, team), 4.7, 2.5)
+	elif restart_kind == "KICK-IN":
 		for i in range(1, team.size()):
 			var support: MatchPlayer = team[i]
 			if support.is_goalkeeper or support == restart_taker:
 				continue
-			var target := support.formation_position
-			target += infield * (3.0 if i % 2 == 0 else 6.0)
-			_set_ai_movement(support, target, 4.2)
-	# The taker walks/runs to the stationary ball. No player is teleported and
-	# the broadcast camera remains on its normal, continuously smoothed track.
+			_go(support, _throw_in_attack_target(i, restart_spot, attack_sign), 4.6, 2.5)
+		for i in range(1, opponents.size()):
+			var defender: MatchPlayer = opponents[i]
+			if defender.is_goalkeeper:
+				continue
+			_go(defender, _throw_in_defend_target(i, restart_spot, attack_sign, team), 4.8, 2.0)
+	elif restart_kind == "GOAL KICK":
+		for i in range(1, team.size()):
+			var support: MatchPlayer = team[i]
+			if support.is_goalkeeper:
+				continue
+			_go(support, _goal_kick_attack_target(i, restart_home), 4.5, 3.0)
+		for i in range(1, opponents.size()):
+			var presser: MatchPlayer = opponents[i]
+			if presser.is_goalkeeper:
+				continue
+			_go(presser, _goal_kick_press_target(i, restart_spot, restart_home), 5.0, 2.0)
+	# Keep the taker walking naturally to the ball. Teammates have already
+	# established passing lanes and the opponents have shaped their press.
 	var taker_target := restart_spot
 	if restart_kind == "CORNER":
-		taker_target += infield * 0.85
+		taker_target += Vector3(-signf(restart_spot.x), 0.0, 0.0) * 0.85
 	var gap := _flat(taker_target - restart_taker.global_position)
 	if restart_phase == "APPROACH" and gap.length() > 1.35:
-		# Clear a narrow running lane instead of letting the taker become
-		# trapped behind stationary teammates or markers in the set-piece crowd.
 		var path_direction := gap.normalized()
 		var path_side := Vector3(-path_direction.z, 0.0, path_direction.x)
 		for blocker: MatchPlayer in _all_players:
@@ -1921,19 +1928,14 @@ func _update_set_piece_movement(delta: float) -> void:
 				blocker.move_direction = path_side * side_sign
 				blocker.move_speed = 5.0
 				blocker.sprinting = false
-		# Advance the runner smoothly at the authored jog speed. The set-piece
-		# crowd can be dense, so scripted root movement prevents collision
-		# deadlocks while the normal locomotion clip and procedural pose keep
-		# the player's body animated throughout the approach.
-		var taker_direction := gap.normalized()
 		var travel := minf(gap.length(), 4.8 * delta)
-		restart_taker.global_position += taker_direction * travel
+		restart_taker.global_position += path_direction * travel
 		restart_taker.global_position.y = 0.0
-		restart_taker.velocity = taker_direction * 4.8
-		restart_taker.move_direction = taker_direction
+		restart_taker.velocity = path_direction * 4.8
+		restart_taker.move_direction = path_direction
 		restart_taker.move_speed = 4.8
 		restart_taker.sprinting = gap.length() > 7.0
-		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-infield.x, -infield.z), delta * 2.8)
+		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-touch_infield.x, -touch_infield.z) if restart_kind == "KICK-IN" else atan2(-attack_sign * 0.0 - touch_infield.x, -attack_sign), delta * 2.8)
 		restart_taker._animate_xbot(delta, restart_taker.sprinting)
 		return
 	if restart_phase == "APPROACH":
@@ -1942,7 +1944,7 @@ func _update_set_piece_movement(delta: float) -> void:
 		restart_taker.sprinting = false
 		restart_taker.velocity.x = 0.0
 		restart_taker.velocity.z = 0.0
-		restart_taker.rotation.y = atan2(-infield.x, -infield.z)
+		restart_taker.rotation.y = atan2(-touch_infield.x, -touch_infield.z) if restart_kind == "KICK-IN" else (PI if restart_home else 0.0)
 		for player: MatchPlayer in _all_players:
 			player.collision_layer = 1
 			player.collision_mask = 5
@@ -1958,6 +1960,95 @@ func _update_set_piece_movement(delta: float) -> void:
 		ball.linear_velocity = Vector3.ZERO
 		ball.angular_velocity = Vector3.ZERO
 		ball.freeze = true
+
+
+func _corner_attack_target(index: int, spot: Vector3) -> Vector3:
+	var side := signf(spot.z)
+	var touch_side := signf(spot.x)
+	match index:
+		1: return Vector3(spot.x - touch_side * 7.0, 0.0, spot.z - side * 2.5) # short option
+		2: return Vector3(touch_side * 2.8, 0.0, side * (FIELD_HALF_LENGTH - 5.5)) # near-post run
+		3: return Vector3(0.0, 0.0, side * (FIELD_HALF_LENGTH - 6.5)) # central six-yard run
+		4: return Vector3(-touch_side * 2.8, 0.0, side * (FIELD_HALF_LENGTH - 5.5)) # far post
+		5: return Vector3(0.0, 0.0, side * (FIELD_HALF_LENGTH - 11.0)) # penalty spot
+		6: return Vector3(-touch_side * 5.0, 0.0, side * (FIELD_HALF_LENGTH - 8.0)) # delayed far-post run
+		7: return Vector3(0.0, 0.0, side * (FIELD_HALF_LENGTH - 18.0)) # second ball
+		8: return Vector3(touch_side * 10.0, 0.0, side * (FIELD_HALF_LENGTH - 14.0))
+		9: return Vector3(-touch_side * 12.0, 0.0, side * (FIELD_HALF_LENGTH - 22.0))
+		_: return Vector3(-touch_side * 19.0, 0.0, side * (FIELD_HALF_LENGTH - 28.0))
+
+
+func _corner_defend_target(index: int, spot: Vector3, attackers: Array[MatchPlayer]) -> Vector3:
+	var side := signf(spot.z)
+	var touch_side := signf(spot.x)
+	match index:
+		1: return Vector3(touch_side * 2.6, 0.0, side * (FIELD_HALF_LENGTH - 5.0)) # near-post zone
+		2: return Vector3(0.0, 0.0, side * (FIELD_HALF_LENGTH - 5.5)) # central six-yard zone
+		3: return Vector3(-touch_side * 2.6, 0.0, side * (FIELD_HALF_LENGTH - 5.0)) # far-post zone
+		4: return Vector3(0.0, 0.0, side * (FIELD_HALF_LENGTH - 10.5)) # penalty spot zone
+		5: return Vector3(0.0, 0.0, side * (FIELD_HALF_LENGTH - 18.0)) # edge of box
+		6: return Vector3(spot.x - touch_side * 4.0, 0.0, spot.z - side * 1.5) # short-corner cover
+		_:
+			var attacker_index := clampi(index - 4, 1, attackers.size() - 1)
+			var marked: MatchPlayer = attackers[attacker_index]
+			return marked.global_position - Vector3(0.0, 0.0, side * 1.15) # goal-side tight marking
+
+
+func _throw_in_attack_target(index: int, spot: Vector3, attack_sign: float) -> Vector3:
+	var inward := -signf(spot.x)
+	match index:
+		1: return Vector3(spot.x + inward * 5.0, 0.0, spot.z + attack_sign * 1.5) # feet option
+		2: return Vector3(spot.x + inward * 1.5, 0.0, spot.z + attack_sign * 8.0) # down the line
+		3: return Vector3(spot.x + inward * 9.0, 0.0, spot.z + attack_sign * 4.0) # inside pocket
+		4: return Vector3(spot.x + inward * 16.0, 0.0, spot.z + attack_sign * 2.0) # switch option
+		5: return Vector3(spot.x + inward * 5.0, 0.0, spot.z + attack_sign * 14.0) # forward run
+		6: return Vector3(spot.x + inward * 11.0, 0.0, spot.z - attack_sign * 5.0) # recycle option
+		7: return Vector3(spot.x + inward * 22.0, 0.0, spot.z + attack_sign * 10.0)
+		8: return Vector3(spot.x + inward * 27.0, 0.0, spot.z + attack_sign * 17.0)
+		9: return Vector3(spot.x + inward * 18.0, 0.0, spot.z + attack_sign * 23.0)
+		_: return Vector3(spot.x + inward * 30.0, 0.0, spot.z + attack_sign * 29.0)
+
+
+func _throw_in_defend_target(index: int, spot: Vector3, attack_sign: float, attackers: Array[MatchPlayer]) -> Vector3:
+	var inward := -signf(spot.x)
+	match index:
+		1: return Vector3(spot.x + inward * 3.2, 0.0, spot.z + attack_sign * 0.8) # pressure thrower outlet
+		2: return Vector3(spot.x + inward * 7.0, 0.0, spot.z + attack_sign * 3.0) # screen inside lane
+		_:
+			var attacker_index := clampi(index - 1, 1, attackers.size() - 1)
+			var marked: MatchPlayer = attackers[attacker_index]
+			return marked.global_position - Vector3(0.0, 0.0, attack_sign * 1.2)
+
+
+func _goal_kick_attack_target(index: int, for_home: bool) -> Vector3:
+	var attack_sign := 1.0 if for_home else -1.0
+	var own_goal_z := -attack_sign * FIELD_HALF_LENGTH
+	match index:
+		1: return Vector3(-9.0, 0.0, own_goal_z + attack_sign * 12.0)
+		2: return Vector3(9.0, 0.0, own_goal_z + attack_sign * 12.0)
+		3: return Vector3(-25.0, 0.0, own_goal_z + attack_sign * 20.0)
+		4: return Vector3(25.0, 0.0, own_goal_z + attack_sign * 20.0)
+		5: return Vector3(0.0, 0.0, own_goal_z + attack_sign * 27.0)
+		6: return Vector3(-14.0, 0.0, own_goal_z + attack_sign * 34.0)
+		7: return Vector3(14.0, 0.0, own_goal_z + attack_sign * 34.0)
+		8: return Vector3(-23.0, 0.0, own_goal_z + attack_sign * 42.0)
+		9: return Vector3(23.0, 0.0, own_goal_z + attack_sign * 42.0)
+		_: return Vector3(0.0, 0.0, own_goal_z + attack_sign * 46.0)
+
+
+func _goal_kick_press_target(index: int, spot: Vector3, for_home: bool) -> Vector3:
+	var attack_sign := 1.0 if for_home else -1.0
+	match index:
+		8: return Vector3(-11.0, 0.0, spot.z + attack_sign * 20.0)
+		9: return Vector3(11.0, 0.0, spot.z + attack_sign * 20.0)
+		10: return Vector3(0.0, 0.0, spot.z + attack_sign * 17.0)
+		5: return Vector3(-8.0, 0.0, spot.z + attack_sign * 32.0)
+		6: return Vector3(0.0, 0.0, spot.z + attack_sign * 34.0)
+		7: return Vector3(8.0, 0.0, spot.z + attack_sign * 32.0)
+		1: return Vector3(-18.0, 0.0, spot.z + attack_sign * 52.0)
+		2: return Vector3(-6.0, 0.0, spot.z + attack_sign * 54.0)
+		3: return Vector3(6.0, 0.0, spot.z + attack_sign * 54.0)
+		_: return Vector3(18.0, 0.0, spot.z + attack_sign * 52.0)
 
 
 func _take_restart(shoot: bool) -> void:
