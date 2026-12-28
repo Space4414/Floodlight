@@ -143,6 +143,33 @@ func _run_smoke_test() -> void:
 		_fail("Locomotion hysteresis is not preventing idle/jog flicker.")
 		return
 
+	# The in-game Animation Lab must expose the full imported library and
+	# report the real gameplay mappings without changing match animation logic.
+	if not match_menu.has_signal("animation_gallery_requested"):
+		_fail("The main menu does not expose the Animation Lab.")
+		return
+	var gallery_script = load("res://scripts/animation_gallery.gd")
+	if gallery_script == null:
+		_fail("Animation Lab script could not be loaded.")
+		return
+	var gallery = gallery_script.new()
+	root.add_child(gallery)
+	await process_frame
+	if gallery.get_clip_count() < 54:
+		_fail("Animation Lab loaded only %d clips; expected all 54 imported animations." % gallery.get_clip_count())
+		return
+	if gallery.get_action_audit_count() < 25:
+		_fail("Gameplay action audit is missing expected action mappings.")
+		return
+	if gallery.get_gameplay_usage("floodlight_kick_soccerball") != "Pass and through pass":
+		_fail("Animation Lab did not identify the live pass animation mapping.")
+		return
+	if gallery.get_gameplay_usage("floodlight_jog_forward").begins_with("Gallery only"):
+		_fail("Animation Lab did not identify the live forward locomotion mapping.")
+		return
+	gallery.queue_free()
+	await process_frame
+
 	# The smart-motion overlay must procedurally react to the live ball without
 	# replacing the shared Mixamo animation library.
 	controlled_player.ball = match_ball_body

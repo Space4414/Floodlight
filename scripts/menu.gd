@@ -9,6 +9,7 @@ signal match_details_requested
 signal tactic_changed(tactic: String)
 signal customize_requested
 signal lite_changed(enabled: bool)
+signal animation_gallery_requested
 var lite_players := false
 
 var _page := "title"
@@ -81,6 +82,10 @@ func show_title() -> void:
 	_show_title()
 
 
+func get_page() -> String:
+	return _page
+
+
 func start(level: int) -> void:
 	_choose_level(level)
 
@@ -94,6 +99,7 @@ func _show_title() -> void:
 	for i in 3:
 		_button(["EASY", "NORMAL", "HARD"][i], _choose_level.bind(i))
 	_button("OPTIONS", _show_options)
+	_button("ANIMATION GALLERY", animation_gallery_requested.emit)
 
 
 func _choose_level(level: int) -> void:
@@ -124,6 +130,7 @@ func show_pause() -> void:
 	_hint.text = "Take a breather. The match is frozen."
 	_button("RESUME MATCH", _resume)
 	_button("MATCH DETAILS", match_details_requested.emit)
+	_button("ANIMATION GALLERY", animation_gallery_requested.emit)
 	_button("TEAM TACTIC: " + _tactic, _cycle_tactic)
 	_button("OPTIONS", _show_options)
 	_button("QUIT TO TITLE", _quit)

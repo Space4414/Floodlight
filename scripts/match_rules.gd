@@ -5,6 +5,7 @@ const APRON := 8.0
 const CAMERA_OFFSET := Vector3(-36.0, 31.0, 0.0)
 const Stadium = preload("res://scripts/stadium.gd")
 const Menu = preload("res://scripts/menu.gd")
+const AnimationGallery = preload("res://scripts/animation_gallery.gd")
 
 var restart_kind := ""
 var restart_home := true
@@ -37,6 +38,8 @@ var lofted := false
 var landing := Vector3.ZERO
 var landing_marker: MeshInstance3D
 var menu: CanvasLayer
+var animation_gallery: CanvasLayer
+var _gallery_return_page := "title"
 var smart_switch_pending := false
 var camera_height := 31.0
 var camera_settings := ConfigFile.new()
@@ -130,6 +133,7 @@ func _ready() -> void:
 	menu.quit_to_title.connect(_return_to_title)
 	menu.match_details_requested.connect(_show_match_details)
 	menu.tactic_changed.connect(_set_home_tactic)
+	menu.animation_gallery_requested.connect(_open_animation_gallery)
 	add_child(menu)
 	menu.customize_requested.connect(_customize_controls)
 	menu.lite_changed.connect(_apply_lite)
@@ -140,6 +144,26 @@ func _ready() -> void:
 	touch_controls.visible = false
 	_apply_game_settings(graphics_quality, stadium_enabled, fps_optimization, adaptive_controls)
 	get_tree().paused = true
+
+
+func _open_animation_gallery() -> void:
+	_gallery_return_page = menu.get_page()
+	menu.visible = false
+	if animation_gallery == null:
+		animation_gallery = AnimationGallery.new()
+		animation_gallery.name = "AnimationGallery"
+		animation_gallery.closed.connect(_close_animation_gallery)
+		add_child(animation_gallery)
+	animation_gallery.open_gallery()
+
+
+func _close_animation_gallery() -> void:
+	if menu == null:
+		return
+	if _gallery_return_page == "pause":
+		menu.show_pause()
+	else:
+		menu.show_title()
 
 
 func _on_match_start(level: int) -> void:
