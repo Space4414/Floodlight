@@ -567,7 +567,7 @@ func _run_smoke_test() -> void:
 		if scene.restart_phase == "READY":
 			break
 	if scene.restart_phase != "READY" or corner_taker.global_position.distance_to(scene.restart_spot) > 2.2:
-		_fail("Corner approach failed: phase=%s taker=%s spot=%s gap=%s move=%s velocity=%s selected=%s" % [scene.restart_phase, corner_taker.global_position, scene.restart_spot, corner_taker.global_position.distance_to(scene.restart_spot), corner_taker.move_direction, corner_taker.velocity, scene.restart_taker == corner_taker])
+		_fail("Corner approach failed: phase=%s start=%s taker=%s spot=%s gap=%s move=%s velocity=%s selected=%s physics=%s floor=%s collisions=%s layer=%s mask=%s" % [scene.restart_phase, corner_start, corner_taker.global_position, scene.restart_spot, corner_taker.global_position.distance_to(scene.restart_spot), corner_taker.move_direction, corner_taker.velocity, scene.restart_taker == corner_taker, corner_taker.is_physics_processing(), corner_taker.is_on_floor(), corner_taker.get_slide_collision_count(), corner_taker.collision_layer, corner_taker.collision_mask])
 		return
 	scene._take_restart(false)
 	if scene.restart_kind != "":
