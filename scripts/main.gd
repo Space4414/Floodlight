@@ -206,7 +206,7 @@ func _create_team(team_name: String, positions: Array[Vector2], material: Materi
 		var player := MatchPlayer.new()
 		player.name = "Player_%02d" % (index + 1)
 		player.collision_layer = 1
-		player.collision_mask = 5
+		player.collision_mask = 1
 		player.position = Vector3(positions[index].x, 0.0, positions[index].y)
 		player.is_home_team = is_home
 		player.is_goalkeeper = index == 0
