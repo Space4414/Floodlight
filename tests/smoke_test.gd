@@ -176,7 +176,7 @@ func _run_smoke_test() -> void:
 	if not controlled_player._smart_left_foot_planted:
 		_fail("Locomotion did not lock the left foot during its stance phase.")
 		return
-	var left_anchor := controlled_player._smart_left_foot_anchor
+	var left_anchor: Vector3 = controlled_player._smart_left_foot_anchor
 	controlled_player._clip_time = controlled_player._xbot_clip_length(controlled_player.xbot_current_clip) * 0.76
 	controlled_player._smart_apply_gait_foot_lock(1.0)
 	if controlled_player._smart_left_foot_planted or not controlled_player._smart_right_foot_planted:
