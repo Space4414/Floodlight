@@ -6,6 +6,7 @@ signal resumed
 signal settings_changed(graphics: String, stadium_enabled: bool, fps_optimization: bool, adaptive_controls: bool)
 signal quit_to_title
 signal match_details_requested
+signal tactic_changed(tactic: String)
 signal customize_requested
 signal lite_changed(enabled: bool)
 var lite_players := false
@@ -16,6 +17,7 @@ var _graphics := "LOW"
 var _stadium_enabled := true
 var _fps_optimization := true
 var _adaptive_controls := true
+var _tactic := "BALANCED"
 var _column: VBoxContainer
 var _title: Label
 var _hint: Label
@@ -122,8 +124,16 @@ func show_pause() -> void:
 	_hint.text = "Take a breather. The match is frozen."
 	_button("RESUME MATCH", _resume)
 	_button("MATCH DETAILS", match_details_requested.emit)
+	_button("TEAM TACTIC: " + _tactic, _cycle_tactic)
 	_button("OPTIONS", _show_options)
 	_button("QUIT TO TITLE", _quit)
+
+
+func _cycle_tactic() -> void:
+	var tactics := ["BALANCED", "ATTACKING", "DEFENSIVE"]
+	_tactic = tactics[(tactics.find(_tactic) + 1) % tactics.size()]
+	tactic_changed.emit(_tactic)
+	show_pause()
 
 
 func show_match_details(stats: Dictionary) -> void:

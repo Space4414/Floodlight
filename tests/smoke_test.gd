@@ -37,6 +37,21 @@ func _run_smoke_test() -> void:
 	if match_menu._page != "pause":
 		_fail("Match Details did not return to the pause menu.")
 		return
+	match_menu.call("_cycle_tactic")
+	if match_scene.home_tactic != "ATTACKING" or match_menu._tactic != "ATTACKING":
+		_fail("Pause-menu tactic selection did not activate attacking mode.")
+		return
+	var tactic_player: MatchPlayer = match_scene.home_players[6]
+	match_scene.ball.global_position = Vector3(0.0, 0.2, 18.0)
+	var balanced_target := match_scene._home_support_target(tactic_player, 6)
+	match_scene.home_tactic = "DEFENSIVE"
+	var defensive_target := match_scene._home_support_target(tactic_player, 6)
+	match_scene.home_tactic = "ATTACKING"
+	var attacking_target := match_scene._home_support_target(tactic_player, 6)
+	if not (attacking_target.z > balanced_target.z and defensive_target.z < balanced_target.z):
+		_fail("Attacking and defensive tactics did not change the support line.")
+		return
+	match_scene.home_tactic = "BALANCED"
 	match_menu.call("_resume")
 	if match_scene.get_tree().paused:
 		_fail("Kick-off confirmation did not unpause the match.")

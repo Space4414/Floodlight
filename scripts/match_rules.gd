@@ -129,6 +129,7 @@ func _ready() -> void:
 	menu.settings_changed.connect(_apply_game_settings)
 	menu.quit_to_title.connect(_return_to_title)
 	menu.match_details_requested.connect(_show_match_details)
+	menu.tactic_changed.connect(_set_home_tactic)
 	add_child(menu)
 	menu.customize_requested.connect(_customize_controls)
 	menu.lite_changed.connect(_apply_lite)
@@ -1442,6 +1443,14 @@ func _build_match_stats() -> Dictionary:
 		"home_saves": match_stats["home_saves"], "away_saves": match_stats["away_saves"],
 		"elapsed": int(match_elapsed_seconds)
 	}
+
+
+func _set_home_tactic(tactic: String) -> void:
+	if tactic not in ["BALANCED", "ATTACKING", "DEFENSIVE"]:
+		return
+	home_tactic = tactic
+	if hud_label != null:
+		hud_label.text = "TEAM TACTIC  •  %s" % tactic
 
 
 func _show_match_details() -> void:

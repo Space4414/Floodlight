@@ -39,6 +39,7 @@ var away_keeper_save_cooldown := 0.0
 var _separation_cache_frame: int = -1
 var _separation_cache: Dictionary = {}
 var _all_players: Array[MatchPlayer] = []
+var home_tactic := "BALANCED"
 
 
 func _ready() -> void:
@@ -412,16 +413,30 @@ func _update_team_ai(delta: float) -> void:
 		if player.is_goalkeeper:
 			_set_ai_movement(player, _goalkeeper_target(player, true), 4.0)
 		elif player == closest_home and selected_player.global_position.distance_to(ball.global_position) > 5.0:
-			_set_ai_movement(player, ball.global_position, 4.8)
+			var chase_speed := 4.8 if home_tactic != "DEFENSIVE" else 4.35
+			_set_ai_movement(player, ball.global_position, chase_speed)
 		else:
-			var support_target := player.formation_position
-			var attacking_shift := clampf(ball.global_position.z * 0.12, -5.0, 7.0)
-			support_target.z += attacking_shift
-			if index % 3 == 0:
-				support_target.x += clampf(ball.global_position.x * 0.12, -3.5, 3.5)
-			_set_ai_movement(player, support_target, 4.2)
+			_set_ai_movement(player, _home_support_target(player, index), 4.2)
 	_update_goalkeeper_save(away_players[0], false, delta)
 	_update_goalkeeper_save(home_players[0], true, delta)
+
+
+func _home_support_target(player: MatchPlayer, index: int) -> Vector3:
+	var target := player.formation_position
+	var ball_progress := ball.global_position.z
+	var attacking_shift := clampf(ball_progress * 0.12, -5.0, 7.0)
+	var width_scale := 1.0
+	match home_tactic:
+		"ATTACKING":
+			attacking_shift += 5.5
+			width_scale = 1.18
+		"DEFENSIVE":
+			attacking_shift -= 6.0
+			width_scale = 0.78
+	target.z += attacking_shift
+	if index % 3 == 0:
+		target.x = player.formation_position.x * width_scale + clampf(ball.global_position.x * 0.12, -3.5, 3.5)
+	return target
 
 
 func _closest_player_to_ball() -> MatchPlayer:
