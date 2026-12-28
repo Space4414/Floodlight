@@ -1413,7 +1413,7 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var opponents := away_players if for_home else home_players
 	restart_taker = team[0] if kind == "GOAL KICK" else _closest_outfield_player(team)
 	if restart_phase != "" and restart_taker != null:
-		restart_taker.set_physics_process(true)
+		restart_taker.set_physics_process(false)
 		# Temporarily put the other players on a separate collision layer.
 		# They still collide with one another and the pitch, but cannot trap
 		# the taker inside the crowd during his approach.
@@ -1527,15 +1527,23 @@ func _update_set_piece_movement(delta: float) -> void:
 				blocker.move_direction = path_side * side_sign
 				blocker.move_speed = 5.0
 				blocker.sprinting = false
-		# The taker has priority over formation separation so nearby bodies
-		# cannot continually push him away from the stationary restart ball.
-		var taker_direction := _constrain_player_direction(restart_taker, gap)
-		restart_taker.move_direction = taker_direction.normalized() if taker_direction.length_squared() > 0.01 else Vector3.ZERO
+		# Advance the runner smoothly at the authored jog speed. The set-piece
+		# crowd can be dense, so scripted root movement prevents collision
+		# deadlocks while the normal locomotion clip and procedural pose keep
+		# the player's body animated throughout the approach.
+		var taker_direction := gap.normalized()
+		var travel := minf(gap.length(), 4.8 * delta)
+		restart_taker.global_position += taker_direction * travel
+		restart_taker.global_position.y = 0.0
+		restart_taker.velocity = taker_direction * 4.8
+		restart_taker.move_direction = taker_direction
 		restart_taker.move_speed = 4.8
 		restart_taker.sprinting = gap.length() > 7.0
 		restart_taker.rotation.y = rotate_toward(restart_taker.rotation.y, atan2(-infield.x, -infield.z), delta * 2.8)
+		restart_taker._animate_xbot(delta, restart_taker.sprinting)
 		return
 	if restart_phase == "APPROACH":
+		restart_taker.set_physics_process(true)
 		restart_taker.move_direction = Vector3.ZERO
 		restart_taker.sprinting = false
 		restart_taker.velocity.x = 0.0
