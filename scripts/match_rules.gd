@@ -71,6 +71,8 @@ var _goal_replay_duration := 0.0
 var _goal_replay_goal_position := Vector3.ZERO
 var _goal_replay_saved_fov := 42.0
 var _goal_replay_controls_were_visible := false
+var _last_shooter: MatchPlayer
+var _last_shot_time := -100.0
 
 
 func _ready() -> void:
@@ -454,6 +456,41 @@ func _reset_after_goal() -> void:
 	super()
 	_goal_replay_buffer.clear()
 	_prepare_center_kickoff(_pending_kickoff_home)
+	_trigger_goal_reactions()
+	_last_shooter = null
+	_last_shot_time = -100.0
+
+
+func _trigger_goal_reactions() -> void:
+	var scoring_home := not _pending_kickoff_home
+	var scorer := _last_shooter if is_instance_valid(_last_shooter) and _last_shooter.is_home_team == scoring_home and match_elapsed_seconds - _last_shot_time < 8.0 else null
+	if scorer == null:
+		return
+	scorer.play_reaction("celebrate", 2.1)
+	var teammates := _team(scoring_home).duplicate()
+	teammates.sort_custom(func(a: MatchPlayer, b: MatchPlayer) -> bool:
+		return a.global_position.distance_squared_to(scorer.global_position) < b.global_position.distance_squared_to(scorer.global_position))
+	var joined := 0
+	for mate: MatchPlayer in teammates:
+		if mate == scorer or mate.is_goalkeeper:
+			continue
+		if mate.global_position.distance_to(scorer.global_position) > 15.0:
+			continue
+		mate.play_reaction("celebrate", 1.65)
+		joined += 1
+		if joined >= 3:
+			break
+	var opponents := _team(not scoring_home)
+	opponents.sort_custom(func(a: MatchPlayer, b: MatchPlayer) -> bool:
+		return a.global_position.distance_squared_to(scorer.global_position) < b.global_position.distance_squared_to(scorer.global_position))
+	var reacted := 0
+	for rival: MatchPlayer in opponents:
+		if rival.is_goalkeeper:
+			continue
+		rival.play_reaction("frustrated", 1.25)
+		reacted += 1
+		if reacted >= 2:
+			break
 
 
 func _prepare_center_kickoff(for_home: bool) -> void:
@@ -578,6 +615,10 @@ func _update_possession(delta: float) -> void:
 func _give_ball(player: MatchPlayer) -> void:
 	if ball_owner != null and ball_owner != player:
 		lockout[ball_owner] = 0.9
+		if ball_owner.is_home_team != player.is_home_team:
+			ball_owner.play_reaction("frustrated", 0.95)
+	if player.is_goalkeeper and is_instance_valid(_last_shooter) and player.is_home_team != _last_shooter.is_home_team and match_elapsed_seconds - _last_shot_time < 5.0:
+		player.play_reaction("relief", 1.35)
 	if ball.linear_velocity.length() > 8.0 and not player.is_goalkeeper:
 		player.play_action("trap", 0.25)
 	spin = Vector3.ZERO
@@ -1086,6 +1127,8 @@ func _shot_target() -> Vector3:
 
 
 func _pass_ball(kind: String = "pass") -> void:
+	_last_shooter = null
+	_last_shot_time = -100.0
 	var plan := _pass_plan(kind)
 	var mate: MatchPlayer = plan.receiver
 	var offset := _flat(plan.target - ball.global_position)
@@ -1144,6 +1187,8 @@ func _shoot_ball() -> void:
 # Picks a chip, placed shot or drive, then works out the flight to the target.
 # Balance, pressure, distance and over-hitting all make it less accurate.
 func _smart_shot(kicker: MatchPlayer, target: Vector3, strength: float, curl: float) -> void:
+	_last_shooter = kicker
+	_last_shot_time = match_elapsed_seconds
 	var rivals := _team(not kicker.is_home_team)
 	var keeper := rivals[0]
 	var offset := _flat(target - ball.global_position)
@@ -1457,6 +1502,10 @@ func _update_goal_detection() -> void:
 
 
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
+	if kind == "GOAL KICK" and is_instance_valid(_last_shooter) and _last_shooter.is_home_team != for_home and match_elapsed_seconds - _last_shot_time < 5.0:
+		_last_shooter.play_reaction("frustrated", 1.6)
+		var keeper: MatchPlayer = (home_players if for_home else away_players)[0]
+		keeper.play_reaction("relief", 1.3)
 	restart_kind = kind
 	restart_phase = "APPROACH" if kind in ["CORNER", "KICK-IN"] else ""
 	restart_spot = spot

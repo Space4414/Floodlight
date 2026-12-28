@@ -59,6 +59,10 @@ var _hips := -1
 var _clip_time := 0.0
 var _clip_speed := 1.0
 var _holding := false
+var reaction_kind := ""
+var reaction_time := 0.0
+var reaction_duration := 0.0
+var reaction_elapsed := 0.0
 
 # Where each kick or tackle clip is joined, so contact matches the ball leaving.
 const CLIP_START := {"soccer_penalty_kick": 0.6, "kick_soccerball": 0.05, "kick_up_soccerball": 0.1, "soccer_tackle": 0.35}
@@ -432,6 +436,70 @@ func _animate_xbot(delta: float, can_sprint: bool) -> void:
 	_choose_clip(delta, can_sprint)
 	_advance_clip(delta)
 	_apply_smart_motion(delta)
+	_apply_reaction_pose(delta)
+
+
+# Short, event-driven gestures layered over the authored locomotion. The same
+# pose offsets work on the full Mixamo rig and the baked low-poly skeleton.
+func play_reaction(kind: String, duration: float = 1.4) -> void:
+	if is_ragdolled or body_skeleton == null:
+		return
+	if kind not in ["celebrate", "frustrated", "appeal", "relief"]:
+		return
+	reaction_kind = kind
+	reaction_duration = maxf(0.35, duration)
+	reaction_time = reaction_duration
+	reaction_elapsed = 0.0
+	animation_action = "reaction"
+	action_time = reaction_duration
+	_holding = true
+
+
+func _apply_reaction_pose(delta: float) -> void:
+	if reaction_kind.is_empty() or body_skeleton == null or is_ragdolled:
+		return
+	reaction_elapsed += delta
+	reaction_time = maxf(0.0, reaction_time - delta)
+	if reaction_time <= 0.0:
+		reaction_kind = ""
+		if animation_action == "reaction":
+			animation_action = "idle"
+			action_time = 0.0
+			_holding = false
+		return
+	var fade_in := clampf(reaction_elapsed / 0.16, 0.0, 1.0)
+	var fade_out := clampf(reaction_time / 0.24, 0.0, 1.0)
+	var strength := minf(fade_in, fade_out)
+	var left_arm := "ArmL" if lite_mode else "mixamorig_LeftArm"
+	var right_arm := "ArmR" if lite_mode else "mixamorig_RightArm"
+	var left_forearm := "ForeL" if lite_mode else "mixamorig_LeftForeArm"
+	var right_forearm := "ForeR" if lite_mode else "mixamorig_RightForeArm"
+	var spine := "Spine" if lite_mode else "mixamorig_Spine"
+	var head := "Head" if lite_mode else "mixamorig_Head"
+	match reaction_kind:
+		"celebrate":
+			_smart_add_bone_rotation(left_arm, Quaternion(Vector3.RIGHT, -1.05 * strength) * Quaternion(Vector3.BACK, -0.18 * strength))
+			_smart_add_bone_rotation(right_arm, Quaternion(Vector3.RIGHT, -1.05 * strength) * Quaternion(Vector3.BACK, 0.18 * strength))
+			_smart_add_bone_rotation(left_forearm, Quaternion(Vector3.RIGHT, -0.28 * strength))
+			_smart_add_bone_rotation(right_forearm, Quaternion(Vector3.RIGHT, -0.28 * strength))
+			_smart_add_bone_rotation(spine, Quaternion(Vector3.RIGHT, 0.07 * strength))
+		"frustrated":
+			_smart_add_bone_rotation(left_arm, Quaternion(Vector3.BACK, -0.42 * strength))
+			_smart_add_bone_rotation(right_arm, Quaternion(Vector3.BACK, 0.42 * strength))
+			_smart_add_bone_rotation(left_forearm, Quaternion(Vector3.RIGHT, -0.72 * strength))
+			_smart_add_bone_rotation(right_forearm, Quaternion(Vector3.RIGHT, -0.72 * strength))
+			_smart_add_bone_rotation(spine, Quaternion(Vector3.RIGHT, 0.16 * strength))
+			_smart_add_bone_rotation(head, Quaternion(Vector3.RIGHT, 0.22 * strength))
+		"appeal":
+			_smart_add_bone_rotation(left_arm, Quaternion(Vector3.BACK, -0.78 * strength))
+			_smart_add_bone_rotation(right_arm, Quaternion(Vector3.BACK, 0.78 * strength))
+			_smart_add_bone_rotation(left_forearm, Quaternion(Vector3.RIGHT, -0.18 * strength))
+			_smart_add_bone_rotation(right_forearm, Quaternion(Vector3.RIGHT, -0.18 * strength))
+			_smart_add_bone_rotation(head, Quaternion(Vector3.RIGHT, -0.08 * strength))
+		"relief":
+			_smart_add_bone_rotation(left_arm, Quaternion(Vector3.BACK, -0.30 * strength))
+			_smart_add_bone_rotation(right_arm, Quaternion(Vector3.BACK, 0.30 * strength))
+			_smart_add_bone_rotation(spine, Quaternion(Vector3.RIGHT, -0.06 * strength))
 
 
 # A lightweight procedural pose layer. Mixamo supplies the broad motion while
@@ -886,6 +954,10 @@ func start_ragdoll(impulse: Vector3, duration: float = 0.95) -> void:
 
 func reset_state() -> void:
 	_clear_smart_motion_overlay()
+	reaction_kind = ""
+	reaction_time = 0.0
+	reaction_duration = 0.0
+	reaction_elapsed = 0.0
 	is_ragdolled = false
 	xbot_recovering = false
 	xbot_recover_time = 0.0
