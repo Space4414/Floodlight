@@ -15,6 +15,14 @@ var restart_phase := ""
 var restart_spot := Vector3.ZERO
 var restart_ball_held := false
 var last_touch_home := true
+var referee: Node3D
+var referee_marker: Label3D
+var referee_target := Vector3.ZERO
+var referee_whistle_timer := 0.0
+var foul_cooldown := 0.0
+var player_foul_counts: Dictionary = {}
+var yellow_cards: Dictionary = {}
+var red_cards: Dictionary = {}
 var aim := Vector3(0, 0, 1)
 var ring: Node3D
 var pass_line: MeshInstance3D
@@ -94,6 +102,7 @@ func _ready() -> void:
 	stadium_instance = Stadium.new()
 	stadium_instance.name = "Stadium"
 	add_child(stadium_instance)
+	_create_referee()
 	var settings_error := camera_settings.load("user://floodlight_settings.cfg")
 	if settings_error == OK:
 		camera_height = clampf(float(camera_settings.get_value("camera", "height", 31.0)), 22.0, 44.0)
@@ -361,6 +370,13 @@ func _physics_process(delta: float) -> void:
 		_update_goal_replay(delta)
 		_update_scoreboard(0.0)
 		return
+	if foul_cooldown > 0.0:
+		foul_cooldown = maxf(0.0, foul_cooldown - delta)
+	if referee_whistle_timer > 0.0:
+		referee_whistle_timer = maxf(0.0, referee_whistle_timer - delta)
+		if referee_marker != null:
+			referee_marker.visible = referee_whistle_timer > 0.0
+	_update_referee(delta)
 	if match_started and restart_kind == "":
 		match_elapsed_seconds += delta
 		if ball_owner != null:
@@ -797,6 +813,9 @@ func _tackle() -> void:
 		return
 	var to_ball := _flat(ball.global_position - selected_player.global_position)
 	if to_ball.length() > 3.0 or lockout.has(selected_player) or selected_player.is_ragdolled:
+		return
+	var carrier := ball_owner
+	if carrier != null and _maybe_call_foul(selected_player, carrier):
 		return
 	var tackle_key := "home_tackles" if selected_player.is_home_team else "away_tackles"
 	match_stats[tackle_key] = int(match_stats[tackle_key]) + 1
@@ -1591,9 +1610,157 @@ func _update_goal_detection() -> void:
 		_start_restart("KICK-IN", not last_touch_home, Vector3(signf(p.x) * (FIELD_HALF_WIDTH - 0.2), 0.2, p.z))
 
 
+func _create_referee() -> void:
+	referee = Node3D.new()
+	referee.name = "Referee"
+	referee.position = Vector3(4.5, 0.0, 0.0)
+	add_child(referee)
+	var shirt := _make_material(Color(0.08, 0.09, 0.12))
+	var shorts := _make_material(Color(0.035, 0.04, 0.055))
+	var skin := _make_material(Color(0.72, 0.49, 0.34))
+	var body := MeshInstance3D.new()
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.22
+	torso.height = 0.72
+	body.mesh = torso
+	body.material_override = shirt
+	body.position.y = 1.05
+	referee.add_child(body)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.14
+	head_mesh.height = 0.28
+	head.mesh = head_mesh
+	head.material_override = skin
+	head.position.y = 1.58
+	referee.add_child(head)
+	var lower := MeshInstance3D.new()
+	var lower_mesh := CapsuleMesh.new()
+	lower_mesh.radius = 0.17
+	lower_mesh.height = 0.42
+	lower.mesh = lower_mesh
+	lower.material_override = shorts
+	lower.position.y = 0.48
+	referee.add_child(lower)
+	for side in [-1.0, 1.0]:
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.065
+		arm_mesh.height = 0.52
+		arm.mesh = arm_mesh
+		arm.material_override = shirt
+		arm.position = Vector3(side * 0.29, 1.08, 0.0)
+		arm.rotation.z = side * -0.22
+		referee.add_child(arm)
+	referee_marker = Label3D.new()
+	referee_marker.text = "!"
+	referee_marker.font_size = 64
+	referee_marker.modulate = Color(1.0, 0.83, 0.18)
+	referee_marker.position.y = 2.15
+	referee_marker.visible = false
+	referee.add_child(referee_marker)
+
+
+func _update_referee(delta: float) -> void:
+	if referee == null or not is_instance_valid(referee):
+		return
+	var target := referee_target
+	if referee_whistle_timer <= 0.0 and restart_kind == "":
+		target = Vector3(4.5, 0.0, 0.0)
+	referee.global_position = referee.global_position.move_toward(target, 5.5 * delta)
+	if _flat(target - referee.global_position).length() > 0.1:
+		var direction := _flat(target - referee.global_position).normalized()
+		referee.rotation.y = atan2(-direction.x, -direction.z)
+
+
+func _setup_free_kick_wall(opponents: Array[MatchPlayer], spot: Vector3, direction: Vector3) -> void:
+	var wall_center := spot + direction * 9.2
+	var lateral := Vector3(-direction.z, 0.0, direction.x)
+	var wall_count := mini(5, opponents.size() - 1)
+	for i in range(1, opponents.size()):
+		var defender: MatchPlayer = opponents[i]
+		if defender.is_goalkeeper:
+			continue
+		if i <= wall_count:
+			var lane := float(i - int((wall_count + 1) / 2))
+			defender.global_position = wall_center + lateral * lane * 0.78
+		else:
+			var retreat := _flat(defender.global_position - spot).normalized()
+			if retreat.length_squared() < 0.01:
+				retreat = direction
+			defender.global_position = spot + retreat * 10.0
+		defender.rotation.y = atan2(-direction.x, -direction.z)
+
+
+func _setup_penalty_positions(opponents: Array[MatchPlayer], spot: Vector3, for_home: bool) -> void:
+	var goal_z := FIELD_HALF_LENGTH - 0.12 if for_home else -FIELD_HALF_LENGTH + 0.12
+	var keeper: MatchPlayer = opponents[0]
+	keeper.global_position = Vector3(0.0, 0.0, goal_z)
+	keeper.rotation.y = PI if for_home else 0.0
+	for i in range(1, opponents.size()):
+		var defender: MatchPlayer = opponents[i]
+		var side := -1.0 if i % 2 == 0 else 1.0
+		defender.global_position = Vector3(side * (7.0 + float(i % 3) * 1.2), 0.0, spot.z - signf(spot.z) * 8.0)
+		defender.rotation.y = PI if for_home else 0.0
+
+
+func _is_penalty_area(position: Vector3, attacking_home: bool) -> bool:
+	var goal_side := 1.0 if attacking_home else -1.0
+	return absf(position.x) <= 20.16 and (FIELD_HALF_LENGTH - absf(position.z)) <= 16.6 and signf(position.z) == goal_side
+
+
+func _maybe_call_foul(tackler: MatchPlayer, carrier: MatchPlayer) -> bool:
+	if foul_cooldown > 0.0 or carrier == null or carrier.is_goalkeeper or tackler == carrier:
+		return false
+	var relative := _flat(tackler.global_position - carrier.global_position)
+	if relative.length_squared() < 0.01:
+		return false
+	var behind := _facing(carrier).dot(relative.normalized()) < -0.12
+	var side_contact := absf(_facing(carrier).dot(relative.normalized())) < 0.48
+	var foul_chance := 0.10 + (0.30 if behind else 0.0) + (0.12 if side_contact else 0.0)
+	if randf() >= foul_chance:
+		return false
+	_award_foul(tackler, carrier)
+	return true
+
+
+func _award_foul(tackler: MatchPlayer, victim: MatchPlayer) -> void:
+	var spot := victim.global_position
+	spot.y = 0.2
+	var attacking_home := victim.is_home_team
+	var penalty := _is_penalty_area(spot, attacking_home)
+	var foul_key := tackler.get_instance_id()
+	player_foul_counts[foul_key] = int(player_foul_counts.get(foul_key, 0)) + 1
+	var count := int(player_foul_counts[foul_key])
+	if count == 2:
+		yellow_cards[foul_key] = true
+	elif count >= 4:
+		red_cards[foul_key] = true
+		if tackler.is_home_team:
+			tack_direction_placeholder()
+	var card_text := "YELLOW CARD" if count == 2 else ("RED CARD" if count >= 4 else "FOUL")
+	referee_target = spot + Vector3(2.0, 0.0, 1.5)
+	referee_whistle_timer = 2.2
+	if referee_marker != null:
+		referee_marker.visible = true
+	if hud_label != null:
+		hud_label.text = "WHISTLE!  •  %s%s" % [card_text, "  •  PENALTY" if penalty else "  •  FREE KICK"]
+	var restart_spot_local := spot
+	if penalty:
+		restart_spot_local = Vector3(clampf(spot.x * 0.35, -2.5, 2.5), 0.2, (FIELD_HALF_LENGTH - 11.0) * (1.0 if attacking_home else -1.0))
+		_start_restart("PENALTY", attacking_home, restart_spot_local)
+	else:
+		_start_restart("FREE KICK", attacking_home, restart_spot_local)
+	foul_cooldown = 1.0
+
+
+func _get_referee_count() -> int:
+	return 1 if referee != null and is_instance_valid(referee) else 0
+
+
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	restart_kind = kind
-	restart_phase = "APPROACH" if kind in ["CORNER", "KICK-IN"] else ""
+	restart_phase = "APPROACH" if kind in ["CORNER", "KICK-IN"] else ("READY" if kind in ["FREE KICK", "PENALTY"] else "")
 	restart_spot = spot
 	restart_ball_held = false
 	spin = Vector3.ZERO
@@ -1627,8 +1794,14 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	var infield := Vector3(-spot.x, 0.0, -spot.z).normalized()
 	if kind == "KICK-IN":
 		infield = Vector3(-signf(spot.x), 0.0, 0.0)
-	aim = infield
-	if restart_phase == "":
+	if kind == "PENALTY":
+		infield = Vector3(0.0, 0.0, -1.0 if for_home else 1.0)
+		aim = -infield
+	elif kind == "FREE KICK":
+		aim = _flat(Vector3(0.0, 0.0, FIELD_HALF_LENGTH * (1.0 if for_home else -1.0)) - spot).normalized()
+	else:
+		aim = infield
+	if restart_phase == "" or kind in ["FREE KICK", "PENALTY"]:
 		for player: MatchPlayer in opponents:
 			var away_from := player.global_position - spot
 			away_from.y = 0.0
@@ -1636,6 +1809,10 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 				player.global_position = Vector3(spot.x, 0.0, spot.z) + infield * 10.0
 		restart_taker.global_position = Vector3(spot.x, 0.0, spot.z) - infield * 0.9
 		restart_taker.rotation.y = atan2(-infield.x, -infield.z)
+	if kind == "FREE KICK":
+		_setup_free_kick_wall(opponents, spot, aim)
+	elif kind == "PENALTY":
+		_setup_penalty_positions(opponents, spot, for_home)
 	if for_home:
 		_select_player(home_players.find(restart_taker))
 	pass_requested = false
@@ -1665,7 +1842,7 @@ func _update_restart(delta: float) -> void:
 		restart_timer -= delta
 		if restart_home:
 			if shoot or passing:
-				_take_restart(shoot)
+				_take_restart(shoot or restart_kind == "PENALTY")
 		elif restart_timer <= 0.0:
 			_take_restart(false)
 		return
@@ -1796,7 +1973,21 @@ func _take_restart(shoot: bool) -> void:
 		aim = mate.global_position - ball.global_position
 		aim.y = 0.0
 		aim = aim.normalized()
-	if kind == "KICK-IN":
+	if kind == "PENALTY":
+		var goal_z := FIELD_HALF_LENGTH + 1.8 if restart_home else -FIELD_HALF_LENGTH - 1.8
+		var target := Vector3(clampf(ball.global_position.x * -0.28, -2.7, 2.7), 0.85, goal_z)
+		var penalty_direction := (target - ball.global_position).normalized()
+		restart_taker.play_action("shoot", 0.62)
+		_kick(penalty_direction * lerpf(18.0, 27.0, power) + Vector3.UP * lerpf(1.1, 2.4, power))
+	elif kind == "FREE KICK":
+		var free_target := Vector3(clampf(ball.global_position.x * -0.32, -3.2, 3.2), 1.25, FIELD_HALF_LENGTH + 1.8 if restart_home else -FIELD_HALF_LENGTH - 1.8)
+		var free_direction := (free_target - ball.global_position).normalized()
+		if shoot:
+			restart_taker.play_action("shoot", 0.58)
+			_kick(free_direction * lerpf(17.0, 25.0, power) + Vector3.UP * lerpf(3.0, 6.5, power))
+		else:
+			_pass_ball()
+	elif kind == "KICK-IN":
 		var throw_direction := _flat(aim).normalized()
 		if throw_direction.length_squared() < 0.01:
 			throw_direction = Vector3(-signf(ball.global_position.x), 0.0, 0.0)

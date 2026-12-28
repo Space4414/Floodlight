@@ -31,13 +31,36 @@ func _ready() -> void:
 	shade.color = Color(0.025, 0.045, 0.065, 0.90)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
+	var accent := ColorRect.new()
+	accent.color = Color(0.46, 0.32, 0.92, 0.22)
+	accent.anchor_left = 0.0
+	accent.anchor_right = 1.0
+	accent.anchor_top = 0.0
+	accent.anchor_bottom = 0.0
+	accent.offset_bottom = 5.0
+	add_child(accent)
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(centre)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(520, 0)
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = Color(0.035, 0.045, 0.075, 0.96)
+	card_style.set_corner_radius_all(22)
+	card_style.set_border_width_all(2)
+	card_style.border_color = Color(0.48, 0.39, 0.92, 0.72)
+	card_style.content_margin_left = 26
+	card_style.content_margin_right = 26
+	card_style.content_margin_top = 26
+	card_style.content_margin_bottom = 26
+	card.add_theme_stylebox_override("panel", card_style)
+	centre.add_child(card)
 	_column = VBoxContainer.new()
 	_column.custom_minimum_size = Vector2(440, 0)
 	_column.add_theme_constant_override("separation", 14)
-	centre.add_child(_column)
+	card.add_child(_column)
+	_title.add_theme_color_override("font_color", Color(0.95, 0.93, 1.0))
+	_title.add_theme_font_size_override("font_size", 58)
 	_title = Label.new()
 	_title.text = "FLOODLIGHT"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -60,7 +83,22 @@ func _button(caption: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size = Vector2(420, 62)
-	button.add_theme_font_size_override("font_size", 24)
+	button.add_theme_font_size_override("font_size", 21)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.12, 0.13, 0.20, 1.0)
+	normal.set_corner_radius_all(12)
+	normal.set_border_width_all(1)
+	normal.border_color = Color(0.42, 0.38, 0.62, 0.8)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.25, 0.20, 0.40, 1.0)
+	hover.border_color = Color(0.72, 0.62, 1.0, 1.0)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.32, 0.24, 0.52, 1.0)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_color_override("font_color", Color(0.95, 0.95, 1.0))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
 	button.pressed.connect(callback)
 	_column.add_child(button)
 
@@ -95,9 +133,10 @@ func _show_title() -> void:
 	visible = true
 	_clear_page()
 	_title.text = "FLOODLIGHT"
-	_hint.text = "Choose your match difficulty"
-	for i in 3:
-		_button(["EASY", "NORMAL", "HARD"][i], _choose_level.bind(i))
+	_hint.text = "THE PITCH IS YOURS  •  PICK YOUR MATCH"
+	_button("QUICK MATCH  •  NORMAL", _choose_level.bind(1))
+	_button("EASY MATCH", _choose_level.bind(0))
+	_button("HARD MATCH", _choose_level.bind(2))
 	_button("OPTIONS", _show_options)
 	_button("ANIMATION GALLERY", animation_gallery_requested.emit)
 
@@ -112,8 +151,8 @@ func show_kickoff() -> void:
 	_page = "kickoff"
 	visible = true
 	_clear_page()
-	_title.text = "READY FOR KICK-OFF?"
-	_hint.text = "Players are in position. Start the match when you're ready."
+	_title.text = "MATCHDAY"
+	_hint.text = "RED UNITED                 BLUE CITY\n\n11 vs 11   •   FLOODLIGHT STADIUM\nPlayers are ready. The referee is waiting."
 	_button("KICK OFF", _kickoff)
 
 

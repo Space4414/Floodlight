@@ -20,6 +20,18 @@ func _run_smoke_test() -> void:
 	if match_menu == null or not match_menu.has_method("start"):
 		_fail("Match menu did not initialize correctly.")
 		return
+	if match_menu._page != "title" or match_menu._column.get_child_count() < 5:
+		_fail("The redesigned Floodlight title screen did not initialize.")
+		return
+	if match_scene._get_referee_count() != 1:
+		_fail("A visible on-pitch referee was not created.")
+		return
+	if not match_scene._is_penalty_area(Vector3(0.0, 0.2, 48.0), true):
+		_fail("The attacking penalty-area detector missed a valid home-side box position.")
+		return
+	if match_scene._is_penalty_area(Vector3(0.0, 0.2, 30.0), true):
+		_fail("The penalty-area detector incorrectly classified a position outside the box.")
+		return
 	match_menu.call("start", 1)
 	if not match_scene.get_tree().paused:
 		_fail("Match must remain paused until the kickoff confirmation.")
