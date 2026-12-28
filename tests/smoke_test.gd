@@ -260,6 +260,15 @@ func _run_smoke_test() -> void:
 	if not String(xbot_player.current_animation).contains("kick_soccerball"):
 		_fail("Pass actions are not selecting the Mixamo kick animation.")
 		return
+	controlled_player.play_reaction("celebrate", 0.45)
+	if controlled_player.reaction_kind != "celebrate":
+		_fail("Full player rig did not start a contextual celebration reaction.")
+		return
+	for frame in 35:
+		await physics_frame
+	if not controlled_player.reaction_kind.is_empty():
+		_fail("Full player rig did not finish its timed celebration reaction.")
+		return
 	controlled_player.start_ragdoll(Vector3(2.5, 0.0, 0.8), 0.9)
 	for frame in 55:
 		await physics_frame
@@ -283,6 +292,15 @@ func _run_smoke_test() -> void:
 	var lite := controlled_player.get_node_or_null("Model/HumanoidSkeleton") as Skeleton3D
 	if lite == null or not controlled_player.lite_mode or lite.get_bone_global_pose(lite.find_bone("Head")).origin.y > 1.1:
 		_fail("Lite model did not play the baked dive.")
+		return
+	controlled_player.play_reaction("frustrated", 0.4)
+	if controlled_player.reaction_kind != "frustrated":
+		_fail("Lite player rig did not start a contextual frustration reaction.")
+		return
+	for frame in 30:
+		await physics_frame
+	if not controlled_player.reaction_kind.is_empty():
+		_fail("Lite player rig did not finish its timed frustration reaction.")
 		return
 	controlled_player.set_lite(false)
 	await process_frame

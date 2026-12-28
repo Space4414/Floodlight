@@ -1502,10 +1502,6 @@ func _update_goal_detection() -> void:
 
 
 func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
-	if kind == "GOAL KICK" and is_instance_valid(_last_shooter) and _last_shooter.is_home_team != for_home and match_elapsed_seconds - _last_shot_time < 5.0:
-		_last_shooter.play_reaction("frustrated", 1.6)
-		var keeper: MatchPlayer = (home_players if for_home else away_players)[0]
-		keeper.play_reaction("relief", 1.3)
 	restart_kind = kind
 	restart_phase = "APPROACH" if kind in ["CORNER", "KICK-IN"] else ""
 	restart_spot = spot
@@ -1556,6 +1552,12 @@ func _start_restart(kind: String, for_home: bool, spot: Vector3) -> void:
 	shoot_requested = false
 	if hud_label:
 		hud_label.text = "%s  •  %s\\n%s" % [kind, "RED" if for_home else "BLUE", "Move into position, then PASS or SHOOT" if for_home else "Players are getting into position..."]
+	# Trigger reactions after reset_state(), otherwise the restart setup would
+	# immediately erase the gestures before they become visible.
+	if kind == "GOAL KICK" and is_instance_valid(_last_shooter) and _last_shooter.is_home_team != for_home and match_elapsed_seconds - _last_shot_time < 5.0:
+		_last_shooter.play_reaction("frustrated", 1.6)
+		var keeper: MatchPlayer = (home_players if for_home else away_players)[0]
+		keeper.play_reaction("relief", 1.3)
 
 
 func _update_restart(delta: float) -> void:
