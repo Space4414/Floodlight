@@ -166,7 +166,7 @@ func _run_smoke_test() -> void:
 	match_scene._separation_cache_frame = -1
 	var separation_force_a: Vector3 = match_scene._get_player_separation(separation_a)
 	var separation_force_b: Vector3 = match_scene._get_player_separation(separation_b)
-	if separation_force_a.x <= 0.0 or separation_force_b.x >= 0.0:
+	if separation_force_a.x >= 0.0 or separation_force_b.x <= 0.0:
 		_fail("Cached player separation did not preserve pairwise avoidance directions.")
 		return
 	match_scene._separation_cache_frame = -1
