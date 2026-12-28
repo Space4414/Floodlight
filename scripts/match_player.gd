@@ -33,6 +33,11 @@ var smart_motion_enabled: bool = true
 var smart_motion_active: bool = false
 var smart_motion_strength: float = 1.0
 var _smart_overlay_bases: Dictionary = {}
+var _smart_left_foot_planted: bool = false
+var _smart_right_foot_planted: bool = false
+var _smart_left_foot_anchor: Vector3 = Vector3.ZERO
+var _smart_right_foot_anchor: Vector3 = Vector3.ZERO
+var _smart_previous_speed: float = 0.0
 
 var is_ragdolled: bool = false
 var down_time: float = 0.0
