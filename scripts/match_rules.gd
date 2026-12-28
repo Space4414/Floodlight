@@ -75,9 +75,12 @@ func _ready() -> void:
 	# The ball never collides with bodies; control is decided in _update_possession.
 	ball.collision_layer = 0
 	ball.collision_mask = 3
+	# CharacterBody3D-vs-CharacterBody3D solver contacts scale poorly with 22
+	# active players. Soft, symmetric separation is already calculated by the
+	# match AI, so players only collide with the pitch. Ball physics stays separate.
 	for player: MatchPlayer in home_players + away_players:
 		player.collision_layer = 4
-		player.collision_mask = 5
+		player.collision_mask = 1
 	stadium_instance = Stadium.new()
 	stadium_instance.name = "Stadium"
 	add_child(stadium_instance)
