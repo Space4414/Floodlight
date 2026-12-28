@@ -52,6 +52,7 @@ var _camera_focus := Vector3.ZERO
 var _camera_focus_initialized := false
 var _camera_switch_blend := 1.0
 var _pending_kickoff_home := false
+var _scoreboard_last_text := ""
 
 # A compact rolling buffer records transforms and authored animation times,
 # not a second physics simulation. 15 Hz is enough for smooth interpolated playback.
@@ -130,6 +131,9 @@ func _ready() -> void:
 
 func _on_match_start(level: int) -> void:
 	difficulty = level
+	match_elapsed_seconds = 0.0
+	match_score = Vector2i.ZERO
+	_scoreboard_last_text = ""
 	_prepare_kickoff()
 	touch_controls.visible = false
 	get_tree().paused = true
@@ -1300,7 +1304,10 @@ func _update_scoreboard(_delta: float) -> void:
 	var total_seconds := int(floor(match_elapsed_seconds))
 	var minutes := int(total_seconds / 60)
 	var seconds := total_seconds % 60
-	scoreboard_label.text = "RED   %d  -  %d   BLUE     %02d:%02d" % [match_score.x, match_score.y, minutes, seconds]
+	var display := "RED   %d  -  %d   BLUE     %02d:%02d" % [match_score.x, match_score.y, minutes, seconds]
+	if display != _scoreboard_last_text:
+		scoreboard_label.text = display
+		_scoreboard_last_text = display
 
 
 func _create_guides() -> void:
