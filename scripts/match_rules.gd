@@ -659,6 +659,8 @@ func _update_possession(delta: float) -> void:
 					continue
 				var rate := 1.8 if player == selected_player and press_held else (0.55 if player.is_home_team else 0.25 + difficulty * 0.3)
 				if randf() < rate * delta:
+					if _maybe_call_foul(player, ball_owner):
+						break
 					player.play_action("tackle", 0.45)
 					_give_ball(player)
 					break
@@ -843,7 +845,7 @@ func _nearest_outfield_player(team: Array[MatchPlayer], point: Vector3) -> Match
 	var best: MatchPlayer
 	var best_distance := INF
 	for player: MatchPlayer in team:
-		if player.is_goalkeeper or player.is_ragdolled:
+		if player.is_goalkeeper or player.is_ragdolled or not player.visible:
 			continue
 		var distance := _flat(player.global_position - point).length()
 		if distance < best_distance:

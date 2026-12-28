@@ -32,6 +32,36 @@ func _run_smoke_test() -> void:
 	if match_scene._is_penalty_area(Vector3(0.0, 0.2, 30.0), true):
 		_fail("The penalty-area detector incorrectly classified a position outside the box.")
 		return
+
+	# Direct free kicks build a five-player wall and wait for a manual kick.
+	match_scene._start_restart("FREE KICK", true, Vector3(0.0, 0.2, 28.0))
+	if match_scene.restart_phase != "READY" or match_scene.restart_taker == null:
+		_fail("A direct free kick did not enter its ready-to-take phase.")
+		return
+	var free_wall_center := match_scene.restart_spot + match_scene.aim * 9.2
+	var wall_distance := INF
+	for wall_index in range(1, 6):
+		wall_distance = minf(wall_distance, match_scene.away_players[wall_index].global_position.distance_to(free_wall_center))
+	if wall_distance > 2.0:
+		_fail("The free-kick defensive wall was not formed at the regulation distance.")
+		return
+	match_scene.power = 0.65
+	match_scene._take_restart(true)
+	if match_scene.restart_kind != "" or match_scene.ball.linear_velocity.length() < 10.0:
+		_fail("The direct free kick did not launch a shot.")
+		return
+	# Penalties place the goalkeeper on the goal line and require a shot input.
+	var penalty_spot := Vector3(0.0, 0.2, match_scene.FIELD_HALF_LENGTH - 11.0)
+	match_scene._start_restart("PENALTY", true, penalty_spot)
+	if match_scene.restart_phase != "READY" or absf(match_scene.away_players[0].global_position.z - (match_scene.FIELD_HALF_LENGTH - 0.12)) > 0.05:
+		_fail("Penalty setup did not place the goalkeeper on the goal line.")
+		return
+	match_scene.power = 0.7
+	match_scene._take_restart(true)
+	if match_scene.restart_kind != "" or match_scene.ball.linear_velocity.length() < 15.0:
+		_fail("Penalty kick did not execute its dedicated shot.")
+		return
+	match_scene._reset_positions()
 	match_menu.call("start", 1)
 	if not match_scene.get_tree().paused:
 		_fail("Match must remain paused until the kickoff confirmation.")
