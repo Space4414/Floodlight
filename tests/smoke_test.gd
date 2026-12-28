@@ -95,6 +95,18 @@ func _run_smoke_test() -> void:
 	if not xbot_player.has_animation("floodlight_jog_forward") or not xbot_player.has_animation("floodlight_goalkeeper_diving_save"):
 		_fail("The X Bot locomotion or goalkeeper clips are missing.")
 		return
+	if absf(controlled_player._xbot_transition_blend("floodlight_jog_forward", "floodlight_jog_strafe_left") - 0.30) > 0.001:
+		_fail("Locomotion-to-locomotion transitions are not using the smooth blend window.")
+		return
+	if absf(controlled_player._xbot_transition_blend("floodlight_jog_forward", "floodlight_kick_soccerball") - 0.13) > 0.001:
+		_fail("Locomotion-to-kick transitions are not using the responsive blend window.")
+		return
+	if controlled_player._xbot_transition_blend("floodlight_soccer_trip", "floodlight_standing_up") < 0.15:
+		_fail("Fall-to-recovery transitions are not blended.")
+		return
+	if controlled_player._xbot_movement_threshold("floodlight_jog_forward") >= controlled_player._xbot_movement_threshold("floodlight_offensive_idle"):
+		_fail("Locomotion hysteresis is not preventing idle/jog flicker.")
+		return
 
 	# The smart-motion overlay must procedurally react to the live ball without
 	# replacing the shared Mixamo animation library.
