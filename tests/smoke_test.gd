@@ -43,11 +43,11 @@ func _run_smoke_test() -> void:
 		return
 	var tactic_player: MatchPlayer = match_scene.home_players[6]
 	match_scene.ball.global_position = Vector3(0.0, 0.2, 18.0)
-	var balanced_target := match_scene._home_support_target(tactic_player, 6)
+	var balanced_target: Vector3 = match_scene._home_support_target(tactic_player, 6)
 	match_scene.home_tactic = "DEFENSIVE"
-	var defensive_target := match_scene._home_support_target(tactic_player, 6)
+	var defensive_target: Vector3 = match_scene._home_support_target(tactic_player, 6)
 	match_scene.home_tactic = "ATTACKING"
-	var attacking_target := match_scene._home_support_target(tactic_player, 6)
+	var attacking_target: Vector3 = match_scene._home_support_target(tactic_player, 6)
 	if not (attacking_target.z > balanced_target.z and defensive_target.z < balanced_target.z):
 		_fail("Attacking and defensive tactics did not change the support line.")
 		return
