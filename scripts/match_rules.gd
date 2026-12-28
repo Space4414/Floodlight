@@ -1499,7 +1499,7 @@ func _update_set_piece_movement(delta: float) -> void:
 	# the broadcast camera remains on its normal, continuously smoothed track.
 	var taker_target := restart_spot
 	if restart_kind == "CORNER":
-		taker_target -= infield * 0.85
+		taker_target += infield * 0.85
 	var gap := _flat(taker_target - restart_taker.global_position)
 	if restart_phase == "APPROACH" and gap.length() > 1.05:
 		_set_ai_movement(restart_taker, taker_target, 4.8)
